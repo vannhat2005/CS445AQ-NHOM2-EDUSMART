@@ -287,7 +287,7 @@ const CourseDetailInstructor = () => {
                     className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-gray-50 hover:bg-gray-100 text-blue-600 font-medium text-sm border border-gray-200 shadow-xs transition-colors active:scale-95"
                   >
                     <span className="material-symbols-outlined text-[18px]">group</span>
-                    <span>Danh sách sinh viên</span>
+                    <span>Danh sách học viên</span>
                   </button>
                   <span
                     className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium ${status.style}`}

@@ -89,13 +89,13 @@ const StudentList = () => {
         }
       } catch (err) {
         if (!active) return;
-        const message = err.response?.data?.message || "Không thể tải danh sách sinh viên.";
+        const message = err.response?.data?.message || "Không thể tải danh sách học viên.";
         setError(message);
         setStudents([]);
         setTotalElements(0);
         setTotalPages(1);
         toast.error(message);
-        console.error("Lỗi lấy danh sách sinh viên:", err);
+        console.error("Lỗi lấy danh sách học viên:", err);
       } finally {
         if (active) setLoading(false);
       }
@@ -161,9 +161,9 @@ const StudentList = () => {
 
       // Giải phóng đường dẫn tạm thời
       setTimeout(() => window.URL.revokeObjectURL(url), 1000);
-      toast.success("Xuất danh sách sinh viên thành công!");
+      toast.success("Xuất danh sách học viên thành công!");
     } catch (err) {
-      let message = "Không thể xuất danh sách sinh viên.";
+      let message = "Không thể xuất danh sách học viên.";
 
       // Xử lý lỗi API trả về dưới dạng Blob
       if (err.response?.data instanceof Blob) {
@@ -233,7 +233,7 @@ const StudentList = () => {
           <ChevronRight size={16} />
           <button onClick={handleBack} className="hover:text-blue-800">Chi tiết khóa học</button>
           <ChevronRight size={16} />
-          <span className="font-semibold text-blue-800">Danh sách sinh viên</span>
+          <span className="font-semibold text-blue-800">Danh sách học viên</span>
         </div>
       </div>
 
@@ -241,7 +241,7 @@ const StudentList = () => {
       <div className="relative overflow-hidden bg-white rounded-xl p-6 shadow-sm mb-6">
         <div className="absolute -right-16 -top-16 w-56 h-56 rounded-full bg-blue-100/60 blur-2xl pointer-events-none" />
         <div className="relative z-10">
-          <h1 className="text-[28px] font-bold text-slate-900 mb-3">Danh sách sinh viên</h1>
+          <h1 className="text-[28px] font-bold text-slate-900 mb-3">Danh sách học viên</h1>
           <div className="flex flex-wrap items-center gap-3">
 
             {/* Tên khóa học */}
@@ -296,7 +296,7 @@ const StudentList = () => {
                 <tr>
                   <td colSpan={7} className="py-16 text-center text-slate-500">
                     <div className="flex items-center justify-center gap-2">
-                      <Loader2 size={22} className="animate-spin text-blue-600" /> Đang tải danh sách sinh viên...
+                      <Loader2 size={22} className="animate-spin text-blue-600" /> Đang tải danh sách học viên...
                     </div>
                   </td>
                 </tr>
