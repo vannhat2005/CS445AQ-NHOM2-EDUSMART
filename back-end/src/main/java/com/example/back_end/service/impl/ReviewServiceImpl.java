@@ -141,10 +141,11 @@ public class ReviewServiceImpl implements ReviewService {
         // 6. KIỂM TRA KHÓA HỌC PUBLISHED
         // ======================================
 
-        if (course.getStatus() != CourseStatus.Published) {
+        if (course.getStatus() != CourseStatus.Published
+                || (course.getCategory() != null && Boolean.FALSE.equals(course.getCategory().getStatus()))) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Khóa học chưa được xuất bản"
+                    "Khóa học chưa được xuất bản hoặc đã bị ẩn"
             );
         }
 

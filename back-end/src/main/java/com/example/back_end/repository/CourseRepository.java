@@ -49,6 +49,7 @@ public interface CourseRepository
         FROM Course c
         LEFT JOIN c.category cat
         WHERE c.status = :status
+        AND (cat IS NULL OR cat.status = TRUE)
         AND (
             :keyword IS NULL
             OR TRIM(:keyword) = ''
@@ -83,17 +84,21 @@ public interface CourseRepository
             value = """
             SELECT c
             FROM Course c
+            LEFT JOIN c.category cat
             LEFT JOIN CourseRegistration cr
                 ON cr.course = c
                 AND cr.status = :registrationStatus
             WHERE c.status = :courseStatus
+              AND (cat IS NULL OR cat.status = TRUE)
             GROUP BY c
             ORDER BY COUNT(cr) DESC, c.courseId DESC
             """,
             countQuery = """
             SELECT COUNT(c)
             FROM Course c
+            LEFT JOIN c.category cat
             WHERE c.status = :courseStatus
+              AND (cat IS NULL OR cat.status = TRUE)
             """
     )
     Page<Course> findFeaturedCourses(

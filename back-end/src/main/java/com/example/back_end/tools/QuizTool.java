@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Slf4j
 @Component
@@ -21,6 +22,7 @@ public class QuizTool {
 
     private final VectorDb vectorDb;
     private final SqlTool sqlTool;
+    private final LessonTool lessonTool;
 
     @Data
     @Builder
@@ -79,19 +81,42 @@ public class QuizTool {
             }
         }
 
+        if (courseId == null && finalLessonId != null) {
+            Optional<SqlTool.LessonMetadata> lMeta = sqlTool.getLessonMetadata(finalLessonId);
+            if (lMeta.isPresent()) {
+                courseId = lMeta.get().getCourseId();
+            }
+        }
+        lessonTool.ensureCoursePdfsIndexed(courseId, finalLessonId);
+
         StringBuilder searchStr = new StringBuilder(finalQuestion != null ? finalQuestion : "");
         for (String opt : finalOptions) {
             searchStr.append(" ").append(opt);
         }
 
-        List<PdfLoader.ChunkItem> chunks = vectorDb.searchRelevantChunks(searchStr.toString(), finalLessonId, courseId, topK);
+        Set<String> activePdfNames = courseId != null ? lessonTool.getActivePdfFileNames(courseId) : Set.of();
 
-        StringBuilder evidence = new StringBuilder();
-        if (chunks != null && !chunks.isEmpty()) {
-            for (PdfLoader.ChunkItem c : chunks) {
+        List<PdfLoader.ChunkItem> rawChunks = vectorDb.searchRelevantChunks(searchStr.toString(), finalLessonId, courseId, topK);
+        if ((rawChunks == null || rawChunks.isEmpty()) && courseId != null) {
+            rawChunks = vectorDb.searchRelevantChunks(searchStr.toString(), null, courseId, topK);
+        }
+
+        List<PdfLoader.ChunkItem> chunks = new ArrayList<>();
+        if (rawChunks != null) {
+            for (PdfLoader.ChunkItem c : rawChunks) {
                 if (VectorDb.isGarbageChunk(c.getText())) {
                     continue;
                 }
+                if (courseId != null && (c.getSourceFile() == null || !activePdfNames.contains(c.getSourceFile()))) {
+                    continue;
+                }
+                chunks.add(c);
+            }
+        }
+
+        StringBuilder evidence = new StringBuilder();
+        if (!chunks.isEmpty()) {
+            for (PdfLoader.ChunkItem c : chunks) {
                 evidence.append(String.format("[Trang %d - %s]: %s\n\n",
                         c.getPageNumber() != null ? c.getPageNumber() : 1,
                         c.getSourceFile() != null ? c.getSourceFile() : "PDF bài học",
@@ -107,7 +132,7 @@ public class QuizTool {
                 .lessonId(finalLessonId)
                 .courseId(courseId)
                 .pdfEvidence(evidence.toString().trim())
-                .rawChunks(chunks != null ? chunks : List.of())
+                .rawChunks(chunks)
                 .dbExplanation(dbExplanation)
                 .correctAnswerText(correctAnswerText)
                 .build();

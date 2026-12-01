@@ -105,9 +105,10 @@ public class CourseRegistrationServiceImpl
         // 4. KIỂM TRA KHÓA HỌC PUBLISHED
         // ==========================================
 
-        if (course.getStatus() != CourseStatus.Published) {
+        if (course.getStatus() != CourseStatus.Published
+                || (course.getCategory() != null && Boolean.FALSE.equals(course.getCategory().getStatus()))) {
             throw new IllegalStateException(
-                    "Khóa học chưa được xuất bản"
+                    "Khóa học chưa được xuất bản hoặc đã bị ẩn"
             );
         }
 

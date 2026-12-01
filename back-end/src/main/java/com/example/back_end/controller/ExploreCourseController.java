@@ -29,6 +29,7 @@ public class ExploreCourseController {
         List<CategoryItem> categories =
                 categoryRepository.findAll()
                         .stream()
+                        .filter(category -> Boolean.TRUE.equals(category.getStatus()))
                         .map(category -> new CategoryItem(
                                 category.getCategoryId(),
                                 category.getName()

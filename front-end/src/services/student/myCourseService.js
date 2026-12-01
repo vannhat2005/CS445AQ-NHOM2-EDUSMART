@@ -98,7 +98,7 @@ const handleApiError = (error) => {
 
 export const getMyCourses = async (
   pageNo = 1,
-  pageSize = 6,
+  pageSize = 8,
   status = "ALL",
   keyword = "",
   sortBy = "ALL_NEWEST",

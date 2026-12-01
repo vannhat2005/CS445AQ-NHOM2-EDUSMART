@@ -32,6 +32,13 @@ public interface FileStorageService {
     Path loadVideoPath(String fileName);
 
     /**
+     * Tìm đường dẫn tệp PDF trên đĩa
+     * @param fileName tên file
+     * @return Path của file
+     */
+    Path loadPdfPath(String fileName);
+
+    /**
      * Tìm đường dẫn tệp ảnh trên đĩa
      * @param fileName tên file
      * @return Path của file

@@ -5,10 +5,14 @@ import com.example.back_end.dto.response.*;
 import com.example.back_end.entity.Chapter;
 import com.example.back_end.entity.Course;
 import com.example.back_end.entity.Lesson;
+import com.example.back_end.entity.Quiz;
+import com.example.back_end.entity.QuizResult;
 import com.example.back_end.entity.Review;
 import com.example.back_end.enumType.CourseStatus;
 import com.example.back_end.enumType.GeneralStatus;
+import com.example.back_end.enumType.QuizStatus;
 import com.example.back_end.enumType.RegistrationStatus;
+import com.example.back_end.enumType.ResultStatus;
 import com.example.back_end.exception.AppException;
 import com.example.back_end.exception.ErrorCode;
 import com.example.back_end.mapper.ChapterMapper;
@@ -22,9 +26,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -43,8 +49,9 @@ public class CourseServiceImpl implements CourseService {
     private final ChapterRepository chapterRepository;
     private final LessonRepository lessonRepository;
     private final LessonContentRepository lessonContentRepository;
-
     private final ReviewRepository reviewRepository;
+    private final com.example.back_end.repository.QuizRepository quizRepository;
+    private final QuizResultRepository quizResultRepository;
     //Khóa học phân công cho giảng viên: Lấy danh sách khóa học được phân công
     @Override
     public PageResponse<CourseResponse> getAssignedCourses(Integer instructorId, int pageNo, int pageSize) {
@@ -376,12 +383,8 @@ public class CourseServiceImpl implements CourseService {
                         "Không tìm thấy khóa học với ID: " + courseId
                 ));
 
-        // 3. Chỉ cho phép xem khóa học Published
-        if (course.getStatus() != CourseStatus.Published) {
-            throw new IllegalArgumentException(
-                    "Khóa học chưa được xuất bản"
-            );
-        }
+        // 3. Chỉ cho phép xem khóa học Published và danh mục không bị ẩn
+        validateCourseVisibleToStudents(course);
 
         // 4. Lấy đánh giá trung bình
         Double averageRating =
@@ -464,6 +467,12 @@ public class CourseServiceImpl implements CourseService {
     @Override
     @Transactional(readOnly = true)
     public CourseCurriculumResponse getCourseCurriculum(Integer courseId) {
+        return getCourseCurriculum(courseId, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CourseCurriculumResponse getCourseCurriculum(Integer courseId, Integer userId) {
 
         // 1. Kiểm tra courseId
         if (courseId == null || courseId <= 0) {
@@ -478,28 +487,59 @@ public class CourseServiceImpl implements CourseService {
                         "Không tìm thấy khóa học với ID: " + courseId
                 ));
 
-        // 3. Kiểm tra trạng thái khóa học
-        if (course.getStatus() != CourseStatus.Published) {
-            throw new IllegalArgumentException(
-                    "Khóa học chưa được xuất bản"
-            );
-        }
+        // 3. Kiểm tra trạng thái khóa học và danh mục
+        validateCourseVisibleToStudents(course);
 
-        // 4. Lấy danh sách chương, sắp xếp theo orderNum
+        // 4. Chỉ lấy các chương đang Active, sắp xếp theo orderNum
         List<Chapter> chapters =
                 chapterRepository
-                        .findByCourse_CourseIdOrderByOrderNumAsc(courseId);
+                        .findByCourse_CourseIdAndStatusOrderByOrderNumAscChapterIdAsc(
+                                courseId,
+                                GeneralStatus.Active
+                        );
 
-        // 5. Chuyển Chapter và Lesson sang Response
+        // Lấy trước các bài kiểm tra cuối chương Published để batch-check kết quả nếu có userId
+        Map<Integer, Quiz> publishedQuizByChapter = new HashMap<>();
+        for (Chapter chapter : chapters) {
+            quizRepository
+                    .findFirstByChapter_ChapterIdAndLessonIsNullAndStatusOrderByQuizIdAsc(
+                            chapter.getChapterId(),
+                            QuizStatus.Published
+                    )
+                    .ifPresent(q -> publishedQuizByChapter.put(chapter.getChapterId(), q));
+        }
+
+        Map<Integer, QuizResult> quizResultByQuizId = new HashMap<>();
+        if (userId != null && !publishedQuizByChapter.isEmpty()) {
+            List<Integer> quizIds = publishedQuizByChapter.values().stream()
+                    .map(Quiz::getQuizId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+            if (!quizIds.isEmpty()) {
+                for (QuizResult qr : quizResultRepository
+                        .findByStudent_UserIdAndQuiz_QuizIdInAndSubmittedAtIsNotNullOrderBySubmittedAtDescResultIdDesc(
+                                userId,
+                                quizIds
+                        )) {
+                    if (qr.getQuiz() != null && qr.getQuiz().getQuizId() != null) {
+                        quizResultByQuizId.putIfAbsent(qr.getQuiz().getQuizId(), qr);
+                    }
+                }
+            }
+        }
+
+        // 5. Chuyển Chapter và Lesson Active sang Response
         List<ChapterCurriculumResponse> chapterResponses =
                 chapters.stream()
                         .map(chapter -> {
 
-                            // Lấy các bài học thuộc chương
+                            // Chỉ lấy các bài học đang Active thuộc chương
                             List<Lesson> lessons =
                                     lessonRepository
-                                            .findByChapter_ChapterIdOrderByOrderNumAsc(
-                                                    chapter.getChapterId()
+                                            .findByChapter_ChapterIdAndStatusOrderByOrderNumAscLessonIdAsc(
+                                                    chapter.getChapterId(),
+                                                    GeneralStatus.Active
                                             );
 
                             // Chuyển Lesson sang LessonCurriculumResponse
@@ -519,6 +559,24 @@ public class CourseServiceImpl implements CourseService {
                                                             .build()
                                             )
                                             .toList();
+
+                            // Lấy bài kiểm tra cuối chương đã Published (nếu có)
+                            Quiz q = publishedQuizByChapter.get(chapter.getChapterId());
+                            ChapterCurriculumResponse.ChapterQuizCurriculumResponse chapterQuizRes = null;
+                            if (q != null) {
+                                QuizResult existingResult = quizResultByQuizId.get(q.getQuizId());
+                                chapterQuizRes = ChapterCurriculumResponse.ChapterQuizCurriculumResponse.builder()
+                                        .quizId(q.getQuizId())
+                                        .title(q.getTitle())
+                                        .timeLimit(q.getTimeLimit())
+                                        .passingScore(q.getPassingScore())
+                                        .status(q.getStatus() != null ? q.getStatus().name() : null)
+                                        .attempted(existingResult != null)
+                                        .resultId(existingResult != null ? existingResult.getResultId() : null)
+                                        .score(existingResult != null ? existingResult.getScore() : null)
+                                        .passed(existingResult != null ? existingResult.getStatus() == ResultStatus.Pass : null)
+                                        .build();
+                            }
 
                             // Chuyển Chapter sang ChapterCurriculumResponse
                             return ChapterCurriculumResponse.builder()
@@ -540,6 +598,9 @@ public class CourseServiceImpl implements CourseService {
                                     .lessons(
                                             lessonResponses
                                     )
+                                    .chapterQuiz(
+                                            chapterQuizRes
+                                    )
                                     .build();
                         })
                         .toList();
@@ -556,6 +617,19 @@ public class CourseServiceImpl implements CourseService {
                 .totalLessons(totalLessons)
                 .chapters(chapterResponses)
                 .build();
+    }
+
+    private void validateCourseVisibleToStudents(Course course) {
+        if (course.getStatus() != CourseStatus.Published) {
+            throw new IllegalArgumentException(
+                    "Khóa học chưa được xuất bản"
+            );
+        }
+        if (course.getCategory() != null && Boolean.FALSE.equals(course.getCategory().getStatus())) {
+            throw new IllegalArgumentException(
+                    "Khóa học hiện đang bị ẩn"
+            );
+        }
     }
 
 
@@ -592,12 +666,8 @@ public class CourseServiceImpl implements CourseService {
                         "Không tìm thấy khóa học với ID: " + courseId
                 ));
 
-        // 3. Chỉ cho xem đánh giá của khóa học Published
-        if (course.getStatus() != CourseStatus.Published) {
-            throw new IllegalArgumentException(
-                    "Khóa học chưa được xuất bản"
-            );
-        }
+        // 3. Chỉ cho xem đánh giá của khóa học Published và không bị ẩn
+        validateCourseVisibleToStudents(course);
 
         // 4. Điểm trung bình
         Double averageRating =

@@ -564,24 +564,24 @@ public class InstructorQuizServiceImpl implements InstructorQuizService {
                 document.text()
         );
 
-        String aiResponse = eduAgent.generateContent(systemInstruction, userPrompt);
-        if (aiResponse == null || aiResponse.isBlank()) {
-            throw new AppException(ErrorCode.QUIZ_AI_UNAVAILABLE);
+        EduAgent.GenerationResult genResult = eduAgent.generateContentDetailed(systemInstruction, userPrompt);
+        if (!genResult.success() || genResult.content() == null || genResult.content().isBlank()) {
+            throw new AppException(ErrorCode.QUIZ_AI_UNAVAILABLE, genResult.errorMessage());
         }
 
         try {
-            return parseAiQuizResponse(aiResponse, questionCount);
+            return parseAiQuizResponse(genResult.content(), questionCount);
         } catch (AppException exception) {
             if (exception.getErrorCode() != ErrorCode.QUIZ_AI_INVALID_RESPONSE) throw exception;
 
-            String retryResponse = eduAgent.generateContent(
+            EduAgent.GenerationResult retryResult = eduAgent.generateContentDetailed(
                     systemInstruction,
                     userPrompt + "\nLần trả lời trước không hợp lệ. Hãy kiểm tra kỹ schema JSON, số câu và toàn bộ quy tắc rồi trả lại."
             );
-            if (retryResponse == null || retryResponse.isBlank()) {
-                throw new AppException(ErrorCode.QUIZ_AI_UNAVAILABLE);
+            if (!retryResult.success() || retryResult.content() == null || retryResult.content().isBlank()) {
+                throw new AppException(ErrorCode.QUIZ_AI_UNAVAILABLE, retryResult.errorMessage());
             }
-            return parseAiQuizResponse(retryResponse, questionCount);
+            return parseAiQuizResponse(retryResult.content(), questionCount);
         }
     }
 

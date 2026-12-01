@@ -8,5 +8,7 @@ public interface StudentQuizService {
 
     StudentQuizDetailResponse getQuizDetail(Integer quizId);
 
+    StudentQuizSubmitResponse getQuizResult(Integer quizId);
+
     StudentQuizSubmitResponse submitQuiz(Integer quizId, StudentQuizSubmitRequest request);
 }

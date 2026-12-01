@@ -44,23 +44,25 @@ public class AIChatController {
     @PostMapping("/api/chat/lesson")
     public ResponseEntity<QueryModels.ChatResponse> chatLesson(@RequestBody QueryModels.ChatLessonRequest request) {
         try {
-            // 1. Lưu câu hỏi của học sinh vào MongoDB
-            aiChatMongoService.saveMessage(request.getLessonId(), null, "User", request.getMessage());
-
-            // 2. Gọi Agent AI xử lý
+            // 1. Gọi Agent AI xử lý trước (chỉ lưu lịch sử MongoDB khi AI phản hồi hợp lệ, tránh lưu lỗi tạm thời)
             QueryModels.ChatResponse response = eduAgent.chatLesson(request);
 
-            // 3. Lưu câu trả lời của AI vào MongoDB
-            if (response != null && response.getReply() != null) {
+            // 2. Lưu hội thoại thành công vào MongoDB
+            if (response != null && response.isSuccess() && response.isAiGenerated() && response.getReply() != null) {
+                aiChatMongoService.saveMessage(request.getLessonId(), null, "User", request.getMessage());
                 aiChatMongoService.saveMessage(request.getLessonId(), null, "AI", response.getReply());
             }
 
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("Lỗi khi xử lý chatLesson: {}", e.getMessage(), e);
+            String errMsg = "Đã xảy ra lỗi khi xử lý câu hỏi AI: " + e.getMessage();
             return ResponseEntity.internalServerError().body(QueryModels.ChatResponse.builder()
                     .success(false)
-                    .reply("Đã xảy ra lỗi khi xử lý câu hỏi: " + e.getMessage())
+                    .aiGenerated(false)
+                    .reply(errMsg)
+                    .errorCode("AI_INTERNAL_ERROR")
+                    .errorMessage(errMsg)
                     .lessonId(request.getLessonId())
                     .build());
         }
@@ -75,9 +77,13 @@ public class AIChatController {
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("Lỗi khi xử lý chatQuiz: {}", e.getMessage(), e);
+            String errMsg = "Đã xảy ra lỗi khi giải đáp câu hỏi trắc nghiệm bằng AI: " + e.getMessage();
             return ResponseEntity.internalServerError().body(QueryModels.ChatResponse.builder()
                     .success(false)
-                    .reply("Đã xảy ra lỗi khi giải đáp câu hỏi trắc nghiệm: " + e.getMessage())
+                    .aiGenerated(false)
+                    .reply(errMsg)
+                    .errorCode("AI_INTERNAL_ERROR")
+                    .errorMessage(errMsg)
                     .lessonId(request.getLessonId())
                     .build());
         }

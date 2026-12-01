@@ -1,6 +1,7 @@
 package com.example.back_end.agents;
 
 import com.example.back_end.config.AIProperties;
+import com.example.back_end.rag.PdfLoader;
 import com.example.back_end.rag.VectorDb;
 import com.example.back_end.tools.LessonTool;
 import com.example.back_end.tools.QuizTool;
@@ -61,54 +62,54 @@ public class EduAgent {
                 topK
         );
 
-        // Lấy thông tin bài học và khóa học
+        // Lấy thông tin bài học và khóa học (che hoàn toàn ID)
         String pdfContext = knowledge.getContext();
+        String courseOverview = knowledge.getCourseOverview() != null
+                ? knowledge.getCourseOverview()
+                : "Chưa có thông tin chi tiết khóa học.";
         String lessonTitle = knowledge.getLessonTitle() != null
                 ? knowledge.getLessonTitle()
-                : "Bài học " + (request.getLessonId() != null ? request.getLessonId() : "");
+                : "Bài học hiện tại";
+        String chapterTitle = knowledge.getChapterTitle() != null
+                ? knowledge.getChapterTitle()
+                : "Chương học hiện tại";
         String courseTitle = knowledge.getCourseTitle() != null
                 ? knowledge.getCourseTitle()
                 : "Khóa học trực tuyến";
 
-        // Lấy danh sách nguồn tài liệu tham khảo
-        List<QueryModels.CitationItem> citations = new ArrayList<>();
-
-        if (knowledge.getCitations() != null) {
-            for (LessonTool.Citation c : knowledge.getCitations()) {
-                citations.add(QueryModels.CitationItem.builder()
-                        .source(c.getSource())
-                        .page(c.getPage())
-                        .score(c.getScore())
-                        .build());
-            }
-        }
-
-        // Tạo System Prompt kết hợp nội dung tài liệu PDF
+        // Tạo System Prompt kết hợp thông tin khóa học an toàn, chương học, bài học và tài liệu PDF
         String systemInstruction = String.format(
                 Prompts.LESSON_QA_SYSTEM_PROMPT,
-                lessonTitle,
                 courseTitle,
+                chapterTitle,
+                lessonTitle,
+                courseOverview,
                 pdfContext
         );
 
-        // Gọi Gemini để sinh câu trả lời
-        String reply = generateContent(systemInstruction, userMsg);
-        boolean aiGenerated = reply != null && !reply.isBlank();
+        // Gọi Gemini để sinh câu trả lời (kèm thông tin lỗi chi tiết nếu model gặp sự cố)
+        GenerationResult genResult = generateContentDetailed(systemInstruction, userMsg);
+        boolean aiGenerated = genResult.success();
+        String reply;
 
-        // Sử dụng nội dung tài liệu dự phòng nếu Gemini gặp lỗi
-        if (!aiGenerated) {
-            reply = fallbackLessonReasoning(userMsg, pdfContext, citations);
+        if (aiGenerated) {
+            reply = cleanMarkdownSymbols(genResult.content());
+        } else {
+            reply = fallbackLessonReasoning(genResult.errorMessage(), pdfContext);
         }
 
-        // Trả kết quả về Frontend
+        // Trả kết quả về Frontend (không đính kèm thẻ Căn cứ PDF Trang... trong chat bài học)
         return QueryModels.ChatResponse.builder()
                 .success(true)
+                .aiGenerated(aiGenerated)
                 .reply(reply)
-                .citations(citations)
+                .citations(new ArrayList<>())
                 .lessonId(request.getLessonId())
+                .errorCode(genResult.errorCode())
+                .errorMessage(genResult.errorMessage())
                 .reasoning(aiGenerated
-                        ? "Đã phân tích và trả lời dựa trên trích dẫn PDF bài giảng và suy luận AI."
-                        : "Dịch vụ AI không khả dụng, sử dụng nội dung tài liệu dự phòng.")
+                        ? "Đã phân tích và trả lời dựa trên thông tin khóa học và tài liệu PDF (" + genResult.modelUsed() + ")."
+                        : "Lỗi mô hình AI: " + genResult.errorMessage())
                 .build();
     }
 
@@ -279,24 +280,21 @@ public class EduAgent {
                 : "Hãy phân tích câu hỏi trắc nghiệm này, giải thích chi tiết vì sao đáp án đúng dựa trên tài liệu bài học và chỉ ra vì sao các phương án khác chưa chính xác.";
 
         // Gọi Gemini để giải thích câu hỏi
-        String reply = generateContent(systemInstruction, userAsk);
-        boolean aiGenerated = reply != null && !reply.isBlank();
+        GenerationResult genResult = generateContentDetailed(systemInstruction, userAsk);
+        boolean aiGenerated = genResult.success();
+        String reply;
 
         if (!aiGenerated) {
-
-            // Sử dụng lời giải thích dự phòng nếu Gemini gặp lỗi
+            // Sử dụng lời giải thích dự phòng kèm thông báo lỗi rõ ràng từ phía AI
             reply = fallbackQuizReasoning(
-                    qCtx.getQuestionText(),
-                    qCtx.getOptions(),
+                    genResult.errorMessage(),
                     pdfEvidence,
                     teacherExplanation,
                     citations
             );
-
         } else {
-
             // Chuẩn hóa định dạng nội dung AI trả về
-            reply = formatQuizMarkdown(reply);
+            reply = formatQuizMarkdown(genResult.content());
 
             // Lưu lời giải thích vào MySQL nếu câu hỏi chưa có lời giải thích
             if (request.getQuestionId() != null) {
@@ -307,25 +305,49 @@ public class EduAgent {
         // Trả kết quả về Frontend
         return QueryModels.ChatResponse.builder()
                 .success(true)
+                .aiGenerated(aiGenerated)
                 .reply(reply)
                 .citations(citations)
                 .lessonId(qCtx.getLessonId())
+                .errorCode(genResult.errorCode())
+                .errorMessage(genResult.errorMessage())
                 .reasoning(aiGenerated
-                        ? "Đã đọc dữ liệu PDF và đối chiếu câu hỏi trắc nghiệm để phân tích giải đáp."
-                        : "Dịch vụ AI không khả dụng, sử dụng nội dung giải thích dự phòng.")
+                        ? "Đã đọc dữ liệu PDF và đối chiếu câu hỏi trắc nghiệm để phân tích giải đáp (" + genResult.modelUsed() + ")."
+                        : "Lỗi mô hình AI: " + genResult.errorMessage())
                 .build();
     }
 
     // ==================== 6. ĐIỀU PHỐI MÔ HÌNH AI ====================
 
+    public record GenerationResult(
+            boolean success,
+            String content,
+            String modelUsed,
+            String errorCode,
+            String errorMessage
+    ) {
+        public static GenerationResult ok(String content, String modelUsed) {
+            return new GenerationResult(true, content, modelUsed, null, null);
+        }
+
+        public static GenerationResult fail(String errorCode, String errorMessage) {
+            return new GenerationResult(false, null, null, errorCode, errorMessage);
+        }
+    }
+
     // Sử dụng Gemini và tự động chuyển đổi model khi gặp lỗi
     public String generateContent(String systemInstruction, String userPrompt) {
+        GenerationResult res = generateContentDetailed(systemInstruction, userPrompt);
+        return res.success() ? res.content() : null;
+    }
+
+    public GenerationResult generateContentDetailed(String systemInstruction, String userPrompt) {
         return callGemini(systemInstruction, userPrompt);
     }
 
 // ==================== 7. GỌI GEMINI API ====================
 
-    private String callGemini(String systemInstruction, String userPrompt) {
+    private GenerationResult callGemini(String systemInstruction, String userPrompt) {
 
         // 1. Lấy API Key từ cấu hình
         String apiKey = aiProperties.getLlm().getApiKey();
@@ -334,37 +356,31 @@ public class EduAgent {
             apiKey = System.getenv("GEMINI_API_KEY");
         }
 
-        // Kiểm tra API Key
         if (apiKey == null || apiKey.isBlank()) {
-            log.warn("Chưa cấu hình Gemini API Key.");
-            return null;
+            String msg = "Chưa cấu hình API Key Gemini trong hệ thống.";
+            log.warn(msg);
+            return GenerationResult.fail("AI_API_KEY_MISSING", msg);
         }
 
-        // 2. Lấy model chính từ application.yml
-        String primaryModel = aiProperties.getLlm().getModelName();
-
-        // Khởi tạo danh sách model theo thứ tự ưu tiên
+        // 2. Chuẩn hóa tên model chính từ application.yaml (tránh lỗi khoảng trắng/chữ hoa như "Gemini 3.6 Flash")
         List<String> modelsToTry = new ArrayList<>();
-
-        // Thêm model chính vào danh sách
+        String primaryModel = normalizeGeminiModelId(aiProperties.getLlm().getModelName());
         if (primaryModel != null && !primaryModel.isBlank()) {
-            primaryModel = primaryModel.trim();
-
-            if (primaryModel.startsWith("models/")) {
-                primaryModel = primaryModel.substring("models/".length());
-            }
-
             modelsToTry.add(primaryModel);
         }
 
-        // 3. Danh sách model Gemini dự phòng
+        // 3. Danh sách model Gemini dự phòng theo thứ tự tốc độ và độ ổn định
         List<String> fallbackModels = List.of(
+                "gemini-3-flash-preview",
+                "gemini-3.5-flash-lite",
+                "gemini-flash-lite-latest",
+                "gemini-3.6-flash",
+                "gemini-3.8-flash",
+                "gemini-3.7-flash",
                 "gemini-3.1-flash-lite",
-                "gemini-3.5-flash",
                 "gemini-4-hydrogen"
         );
 
-        // Thêm model dự phòng và tránh trùng lặp
         for (String fallbackModel : fallbackModels) {
             if (!modelsToTry.contains(fallbackModel)) {
                 modelsToTry.add(fallbackModel);
@@ -387,41 +403,35 @@ public class EduAgent {
                 )
         );
 
-        // Chuyển dữ liệu sang JSON
         String jsonBody;
-
         try {
             jsonBody = objectMapper.writeValueAsString(body);
         } catch (Exception e) {
-            log.error("Không thể tạo dữ liệu JSON gửi đến Gemini.");
-            return null;
+            String msg = "Không thể đóng gói dữ liệu yêu cầu gửi tới mô hình AI: " + e.getMessage();
+            log.error(msg);
+            return GenerationResult.fail("AI_REQUEST_BUILD_ERROR", msg);
         }
+
+        String lastErrorCode = "AI_UNAVAILABLE";
+        String lastErrorMsg = "Không nhận được phản hồi từ các mô hình Gemini AI.";
+        List<String> attemptedSummary = new ArrayList<>();
 
         // 6. Lần lượt gọi các model theo thứ tự ưu tiên
         for (int i = 0; i < modelsToTry.size(); i++) {
-
             String model = modelsToTry.get(i);
-
-            // Đường dẫn API tương ứng với model hiện tại
-            String url = "https://generativelanguage.googleapis.com/v1beta/models/"
-                    + model + ":generateContent";
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
 
             try {
+                log.info("Đang gọi Gemini [{}] - Model {}/{}.", model, i + 1, modelsToTry.size());
 
-                log.info("Đang gọi Gemini [{}] - Model {}/{}.",
-                        model, i + 1, modelsToTry.size());
-
-                // Khởi tạo HTTP Request
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(url))
                         .header("Content-Type", "application/json")
                         .header("x-goog-api-key", apiKey)
-                        .timeout(Duration.ofSeconds(30))
-                        .POST(HttpRequest.BodyPublishers.ofString(
-                                jsonBody, StandardCharsets.UTF_8))
+                        .timeout(Duration.ofSeconds(15))
+                        .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
                         .build();
 
-                // Gửi yêu cầu đến Gemini
                 HttpResponse<String> response = httpClient.send(
                         request,
                         HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)
@@ -429,185 +439,181 @@ public class EduAgent {
 
                 int status = response.statusCode();
 
-                // 7. Xử lý khi gọi API thành công
                 if (status == 200) {
-
                     JsonNode root = objectMapper.readTree(response.body());
                     JsonNode candidates = root.path("candidates");
 
                     if (candidates.isArray() && candidates.size() > 0) {
-
-                        JsonNode parts = candidates.get(0)
-                                .path("content")
-                                .path("parts");
-
+                        JsonNode parts = candidates.get(0).path("content").path("parts");
                         StringBuilder result = new StringBuilder();
-
-                        // Lấy nội dung văn bản AI trả về
                         for (JsonNode part : parts) {
-                            if (part.has("text")
-                                    && !part.path("thought").asBoolean(false)) {
+                            if (part.has("text") && !part.path("thought").asBoolean(false)) {
                                 result.append(part.path("text").asText());
                             }
                         }
 
-                        // Trả kết quả và dừng gọi các model còn lại
                         if (!result.toString().isBlank()) {
                             log.info("Gemini [{}] sinh câu trả lời thành công.", model);
-                            return result.toString().trim();
+                            return GenerationResult.ok(result.toString().trim(), model);
                         }
                     }
 
-                    // Không có nội dung văn bản trả về
-                    log.warn("Gemini [{}] không trả về nội dung văn bản.", model);
-                    return null;
+                    String finishReason = candidates.isArray() && candidates.size() > 0
+                            ? candidates.get(0).path("finishReason").asText("")
+                            : root.path("promptFeedback").path("blockReason").asText("");
+                    lastErrorCode = "AI_EMPTY_RESPONSE";
+                    lastErrorMsg = "Mô hình AI [" + model + "] không trả về văn bản"
+                            + (!finishReason.isBlank() ? " (Lý do: " + finishReason + ")" : ".");
+                    attemptedSummary.add(model + ": empty");
+                    log.warn(lastErrorMsg);
+                    continue;
                 }
 
-                // 8. Xử lý lỗi quá tải hoặc dịch vụ không khả dụng
+                String apiErrDetail = extractGeminiApiError(response.body());
+
+                if (status == 401 || status == 403) {
+                    String authMsg = "API Key Gemini không hợp lệ, hết hạn hoặc bị từ chối quyền truy cập (HTTP "
+                            + status + ")" + (!apiErrDetail.isBlank() ? ": " + apiErrDetail : ".");
+                    log.warn("Gemini [{}] HTTP {} - {}", model, status, authMsg);
+                    return GenerationResult.fail("AI_API_KEY_INVALID", authMsg);
+                }
+
                 if (status == 503 || status == 500 || status == 502 || status == 504) {
-                    log.warn("Gemini [{}] HTTP {} - Dịch vụ không khả dụng. Chi tiết: {}",
-                            model, status, response.body());
+                    lastErrorCode = "AI_OVERLOADED";
+                    lastErrorMsg = "Mô hình AI đang quá tải hoặc tạm thời gián đoạn (HTTP " + status + ").";
+                } else if (status == 429) {
+                    lastErrorCode = "AI_QUOTA_EXCEEDED";
+                    lastErrorMsg = "API AI đã vượt giới hạn lượt gọi / hết hạn mức quota (HTTP 429).";
+                } else if (status == 404) {
+                    lastErrorCode = "AI_MODEL_NOT_FOUND";
+                    lastErrorMsg = "Mô hình AI '" + model + "' không tồn tại hoặc đã ngừng hỗ trợ (HTTP 404).";
+                } else if (status == 400) {
+                    lastErrorCode = "AI_BAD_REQUEST";
+                    lastErrorMsg = "Yêu cầu gửi tới AI không hợp lệ (HTTP 400)"
+                            + (!apiErrDetail.isBlank() ? ": " + apiErrDetail : ".");
+                } else {
+                    lastErrorCode = "AI_HTTP_" + status;
+                    lastErrorMsg = "Mô hình AI trả về lỗi HTTP " + status
+                            + (!apiErrDetail.isBlank() ? ": " + apiErrDetail : ".");
                 }
 
-                // 9. Xử lý lỗi vượt hạn mức API
-                else if (status == 429) {
-                    log.warn("Gemini [{}] HTTP 429 - Vượt hạn mức API. Chi tiết: {}",
-                            model, response.body());
-                }
+                attemptedSummary.add(model + " (HTTP " + status + ")");
+                log.warn("Gemini [{}] HTTP {} - Chi tiết: {}", model, status, response.body());
 
-                // 10. Xử lý lỗi model không còn khả dụng
-                else if (status == 404) {
-                    log.warn("Gemini [{}] HTTP 404 - Model không khả dụng. Chi tiết: {}",
-                            model, response.body());
-                }
-
-                // 11. Dừng gọi API nếu yêu cầu hoặc thông tin xác thực không hợp lệ
-                else if (status == 400 || status == 401 || status == 403) {
-                    log.warn("Gemini [{}] HTTP {} - Kiểm tra cấu hình và quyền truy cập. Chi tiết: {}",
-                            model, status, response.body());
-                    return null;
-                }
-
-                // 12. Xử lý các lỗi HTTP khác
-                else {
-                    log.warn("Gemini [{}] HTTP {}. Chi tiết: {}",
-                            model, status, response.body());
-                    return null;
-                }
-
-                // 13. Chuyển sang model dự phòng tiếp theo
                 if (i < modelsToTry.size() - 1) {
-                    log.warn("Tự động chuyển từ [{}] sang [{}].",
-                            model, modelsToTry.get(i + 1));
-
-                    // Chờ một giây trước khi gọi model tiếp theo
-                    Thread.sleep(1000);
+                    log.warn("Tự động chuyển từ [{}] sang [{}].", model, modelsToTry.get(i + 1));
+                    Thread.sleep(400);
                 }
 
             } catch (InterruptedException e) {
-
-                // Khôi phục trạng thái ngắt của luồng
                 Thread.currentThread().interrupt();
                 log.warn("Quá trình gọi Gemini bị gián đoạn.");
-                return null;
+                return GenerationResult.fail("AI_INTERRUPTED", "Quá trình xử lý câu hỏi AI bị gián đoạn.");
+
+            } catch (java.net.http.HttpTimeoutException e) {
+                lastErrorCode = "AI_TIMEOUT";
+                lastErrorMsg = "Kết nối tới mô hình AI quá thời gian chờ (timeout 15s).";
+                attemptedSummary.add(model + " (Timeout)");
+                log.warn("Gemini [{}] quá thời gian chờ (Timeout).", model);
 
             } catch (java.io.IOException e) {
-
-                // Chuyển model khi xảy ra lỗi kết nối hoặc hết thời gian chờ
-                log.warn("Lỗi kết nối Gemini [{}]: {}.",
-                        model, e.getClass().getSimpleName());
-
-                if (i < modelsToTry.size() - 1) {
-                    log.warn("Tự động chuyển sang model [{}].",
-                            modelsToTry.get(i + 1));
-                }
+                lastErrorCode = "AI_NETWORK_ERROR";
+                lastErrorMsg = "Không thể kết nối mạng tới máy chủ Gemini AI (" + e.getMessage() + ").";
+                attemptedSummary.add(model + " (IOException)");
+                log.warn("Lỗi kết nối Gemini [{}]: {}", model, e.getMessage());
 
             } catch (Exception e) {
-
-                // Dừng khi xảy ra lỗi xử lý dữ liệu hoặc cấu hình
-                log.error("Lỗi khi xử lý Gemini [{}]: {}.",
-                        model, e.getClass().getSimpleName());
-                return null;
+                lastErrorCode = "AI_CONFIG_OR_RUNTIME_ERROR";
+                lastErrorMsg = "Lỗi khi gọi mô hình AI [" + model + "]: " + e.getMessage();
+                attemptedSummary.add(model + " (" + e.getClass().getSimpleName() + ")");
+                log.error("Lỗi khi xử lý Gemini [{}]: {}", model, e.getMessage());
             }
         }
 
-        // 14. Tất cả model đều không khả dụng
-        log.error("Tất cả model Gemini đều gọi thất bại: {}", modelsToTry);
+        String finalMsg = lastErrorMsg + (attemptedSummary.isEmpty()
+                ? ""
+                : " [Đã thử: " + String.join(", ", attemptedSummary) + "]");
+        log.error("Tất cả model Gemini đều gọi thất bại: {}", finalMsg);
+        return GenerationResult.fail(lastErrorCode, finalMsg);
+    }
 
-        // Trả về null để sử dụng chức năng phản hồi dự phòng hiện có
-        return null;
+    private String normalizeGeminiModelId(String rawModel) {
+        if (rawModel == null || rawModel.isBlank()) return null;
+        String clean = rawModel.trim().toLowerCase();
+        if (clean.startsWith("models/")) {
+            clean = clean.substring("models/".length());
+        }
+        return clean.replaceAll("\\s+", "-");
+    }
+
+    private String extractGeminiApiError(String responseBody) {
+        if (responseBody == null || responseBody.isBlank()) return "";
+        try {
+            JsonNode errMsg = objectMapper.readTree(responseBody).path("error").path("message");
+            if (!errMsg.isMissingNode() && !errMsg.asText("").isBlank()) {
+                return errMsg.asText().trim();
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
     }
 
     // ==================== 8. PHẢN HỒI DỰ PHÒNG CHO BÀI HỌC ====================
 
+    public static String cleanMarkdownSymbols(String text) {
+        if (text == null) return "";
+        return text.replace("**", "")
+                .replace("*", "")
+                .replace("###", "")
+                .replace("##", "")
+                .replace("#", "")
+                .replace("!", "")
+                .replace("`", "")
+                .replaceAll("(?m)^\\s*[-+*]\\s+", "")
+                .replaceAll("(?m)^\\s*>\\s+", "")
+                .trim();
+    }
+
     private String fallbackLessonReasoning(
-            String query,
-            String context,
-            List<QueryModels.CitationItem> citations) {
+            String errorMessage,
+            String context) {
 
         StringBuilder sb = new StringBuilder();
+        String reason = (errorMessage != null && !errorMessage.isBlank())
+                ? errorMessage
+                : "Không nhận được phản hồi từ mô hình AI.";
 
-        // Thông báo dịch vụ AI không khả dụng
-        sb.append("Dịch vụ AI hiện đang tạm thời không khả dụng. Vui lòng thử lại sau ít phút.\n\n");
+        sb.append("Hệ thống AI tạm thời không thể phản hồi: ").append(reason);
 
-        // Lấy nội dung tài liệu PDF liên quan
+        // Nếu vẫn trích xuất được nội dung PDF liên quan thì đính kèm cho học viên tham khảo tạm thời
         String cleanContext = sanitizeContext(context);
-
         if (!cleanContext.isBlank()) {
-            sb.append("Dưới đây là phần kiến thức liên quan được trích xuất từ tài liệu bài học để bạn tham khảo:\n\n");
-            sb.append(cleanContext).append("\n\n");
+            sb.append("\n\nKiến thức liên quan được trích xuất từ tài liệu của khóa học:\n\n");
+            sb.append(cleanContext);
         }
 
-        // Hiển thị nguồn tài liệu tham khảo
-        if (citations != null && !citations.isEmpty()) {
-            sb.append("📚 **Nguồn tài liệu tham khảo trong bài học:**\n");
-
-            for (QueryModels.CitationItem c : citations) {
-                sb.append(String.format(
-                        "• Tài liệu: `%s` (Trang %s)\n",
-                        c.getSource(),
-                        c.getPage()
-                ));
-            }
-        }
-
-        return sb.toString().trim();
+        return cleanMarkdownSymbols(sb.toString().trim());
     }
 
     // ==================== 9. LÀM SẠCH NỘI DUNG TÀI LIỆU ====================
 
     private String sanitizeContext(String context) {
-
-        // Kiểm tra nội dung tài liệu rỗng
         if (context == null || context.isBlank()
-                || context.contains("Không tìm thấy nội dung PDF trực tiếp")) {
+                || context.contains("Không tìm thấy nội dung PDF")
+                || context.contains("Chưa tìm thấy đoạn nội dung PDF")
+                || context.contains("Không có trích đoạn PDF khớp")) {
             return "";
         }
 
-        // Loại bỏ nội dung PDF bị lỗi mã hóa
-        if (context.contains("\uFFFD")
-                || context.contains("NNOO")
-                || context.contains("XU`tX")
-                || context.contains("PQQQ")) {
+        if (PdfLoader.isGarbageText(context)) {
             return "";
         }
 
-        // Kiểm tra tỷ lệ ký tự chữ và số
-        long letterCount = context.chars()
-                .filter(Character::isLetterOrDigit)
-                .count();
-
-        if ((double) letterCount / context.length() < 0.50) {
-            return "";
-        }
-
-        // Chuẩn hóa khoảng trắng và xuống dòng
         String cleaned = context.replaceAll("\r\n|\r", "\n")
                 .replaceAll("[ \t]+", " ")
                 .replaceAll("\n\\s*\n+", "\n\n")
                 .trim();
 
-        // Giới hạn độ dài nội dung dự phòng
         if (cleaned.length() > 500) {
             cleaned = cleaned.substring(0, 500) + "...";
         }
@@ -618,18 +624,20 @@ public class EduAgent {
     // ==================== 10. PHẢN HỒI DỰ PHÒNG CHO TRẮC NGHIỆM ====================
 
     private String fallbackQuizReasoning(
-            String question,
-            List<String> options,
+            String errorMessage,
             String evidence,
             String teacherExplanation,
             List<QueryModels.CitationItem> citations) {
 
         StringBuilder sb = new StringBuilder();
+        String reason = (errorMessage != null && !errorMessage.isBlank())
+                ? errorMessage
+                : "Dịch vụ AI hiện đang tạm thời không khả dụng.";
 
-        // Thông báo không thể sinh lời giải thích bằng AI
-        sb.append("Dịch vụ AI hiện đang tạm thời không khả dụng.\n\n");
+        sb.append("### Lỗi từ phía mô hình AI\n")
+          .append(reason)
+          .append("\n\n");
 
-        // Hiển thị lời giải thích của giảng viên nếu có
         if (teacherExplanation != null
                 && !teacherExplanation.isBlank()
                 && !teacherExplanation.contains("Chưa có lời giải thích")) {
@@ -639,21 +647,15 @@ public class EduAgent {
                     .append("\n\n");
         }
 
-        // Hiển thị nội dung tài liệu PDF liên quan
         String cleanEvidence = sanitizeContext(evidence);
-
         if (!cleanEvidence.isBlank()) {
             sb.append("**Kiến thức đối chiếu từ tài liệu bài giảng:**\n")
                     .append(cleanEvidence.trim())
                     .append("\n\n");
-        } else {
-            sb.append("Hiện chưa thể tạo lời giải thích chi tiết bằng AI. Vui lòng thử lại sau ít phút.\n\n");
         }
 
-        // Hiển thị nguồn tài liệu tham khảo
         if (citations != null && !citations.isEmpty()) {
-            sb.append("📚 **Nguồn tài liệu PDF tham khảo:**\n");
-
+            sb.append("**Nguồn tài liệu PDF tham khảo:**\n");
             for (QueryModels.CitationItem c : citations) {
                 sb.append(String.format(
                         "- Tài liệu: `%s` (Trang %s)\n",

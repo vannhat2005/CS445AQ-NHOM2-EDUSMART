@@ -2,7 +2,29 @@ import React, { useState, useEffect } from 'react';
 import { adminReportService } from '../../services/admin/adminReportService';
 import toast from 'react-hot-toast';
 
+const getVietnamToday = () => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === 'year')?.value || '2026';
+  const m = parts.find((p) => p.type === 'month')?.value || '11';
+  const d = parts.find((p) => p.type === 'day')?.value || '01';
+  return `${y}-${m}-${d}`;
+};
+
+const formatDisplayDate = (isoDate) => {
+  if (!isoDate) return '';
+  const parts = isoDate.split('-');
+  return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : isoDate;
+};
+
 export default function AdminReports() {
+  const today = getVietnamToday();
+  const monthStart = `${today.slice(0, 8)}01`;
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reportData, setReportData] = useState(null);
@@ -10,6 +32,9 @@ export default function AdminReports() {
   // Filter States
   const [selectedPeriod, setSelectedPeriod] = useState('Tháng này');
   const [isPeriodOpen, setIsPeriodOpen] = useState(false);
+  const [topDateFrom, setTopDateFrom] = useState(monthStart);
+  const [topDateTo, setTopDateTo] = useState(today);
+  const [appliedTopRange, setAppliedTopRange] = useState({ from: monthStart, to: today });
 
   const [selectedCategory, setSelectedCategory] = useState({ id: null, name: 'Tất cả danh mục khóa học' });
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
@@ -17,39 +42,101 @@ export default function AdminReports() {
   // Revenue Granularity
   const [revenueGranularity, setRevenueGranularity] = useState('week'); // 'day' | 'week' | 'month' | 'custom'
   const [showCustomRangePopover, setShowCustomRangePopover] = useState(false);
-  const [customDateFrom, setCustomDateFrom] = useState('2026-10-01');
-  const [customDateTo, setCustomDateTo] = useState('2026-10-25');
+  const [customDateFrom, setCustomDateFrom] = useState(monthStart);
+  const [customDateTo, setCustomDateTo] = useState(today);
   const [customBadgeText, setCustomBadgeText] = useState('');
 
+  const isTopDateInvalid = Boolean(topDateFrom && topDateTo && topDateFrom > topDateTo);
+  const isTopDateFuture = Boolean((topDateFrom && topDateFrom > today) || (topDateTo && topDateTo > today));
+  const isChartDateInvalid = Boolean(customDateFrom && customDateTo && customDateFrom > customDateTo);
+  const isChartDateFuture = Boolean((customDateFrom && customDateFrom > today) || (customDateTo && customDateTo > today));
+
   // Fetch report data from Backend
-  const fetchReport = async (granularityParam) => {
+  const fetchReport = async (overrides = {}) => {
+    const gran = overrides.granularity ?? revenueGranularity;
+    const period = overrides.period ?? selectedPeriod;
+    const startDate =
+      overrides.startDate ??
+      (period === 'Tùy chỉnh' ? appliedTopRange.from : customDateFrom);
+    const endDate =
+      overrides.endDate ??
+      (period === 'Tùy chỉnh' ? appliedTopRange.to : customDateTo);
+
+    if (startDate && endDate && startDate > endDate) {
+      toast.error('Ngày bắt đầu (Từ ngày) phải nhỏ hơn hoặc bằng ngày kết thúc (Đến ngày).');
+      return;
+    }
+
     try {
       setLoading(true);
       setError('');
       const data = await adminReportService.getOverview({
-        period: selectedPeriod,
+        period,
         categoryId: selectedCategory.id,
-        startDate: customDateFrom,
-        endDate: customDateTo,
-        granularity: granularityParam || revenueGranularity,
+        startDate,
+        endDate,
+        granularity: gran,
       });
       setReportData(data);
     } catch (err) {
       console.error('Lỗi kết nối API báo cáo thống kê:', err);
-      setError(err?.response?.data?.message || err?.message || 'Không thể tải dữ liệu báo cáo từ máy chủ.');
-      toast.error('Không thể tải dữ liệu báo cáo thống kê. Vui lòng kiểm tra kết nối backend.');
+      const errMsg = err?.response?.data?.message || err?.message || 'Không thể tải dữ liệu báo cáo từ máy chủ.';
+      setError(errMsg);
+      toast.error(errMsg);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchReport();
+    if (selectedPeriod === 'Tùy chỉnh') {
+      if (appliedTopRange.from && appliedTopRange.to && appliedTopRange.from <= appliedTopRange.to) {
+        fetchReport({
+          period: 'Tùy chỉnh',
+          startDate: appliedTopRange.from,
+          endDate: appliedTopRange.to,
+        });
+      }
+    } else {
+      fetchReport({ period: selectedPeriod });
+    }
   }, [selectedPeriod, selectedCategory.id]);
 
   const handlePeriodSelect = (period) => {
-    setSelectedPeriod(period);
     setIsPeriodOpen(false);
+    if (period === 'Tùy chỉnh') {
+      // Đảm bảo giá trị mặc định hợp lệ (Từ ngày <= Đến ngày) trước khi kích hoạt bộ lọc tùy chỉnh
+      const safeTo = !topDateTo || topDateTo > today ? today : topDateTo;
+      const safeFrom = !topDateFrom || topDateFrom > safeTo ? monthStart : topDateFrom;
+      setTopDateFrom(safeFrom);
+      setTopDateTo(safeTo);
+      setAppliedTopRange({ from: safeFrom, to: safeTo });
+      if (selectedPeriod === 'Tùy chỉnh') {
+        fetchReport({ period: 'Tùy chỉnh', startDate: safeFrom, endDate: safeTo });
+      }
+    }
+    setSelectedPeriod(period);
+  };
+
+  const handleApplyTopCustomRange = () => {
+    if (!topDateFrom || !topDateTo) {
+      toast.error('Vui lòng chọn đầy đủ Từ ngày và Đến ngày.');
+      return;
+    }
+    if (topDateFrom > topDateTo) {
+      toast.error('Ngày bắt đầu (Từ ngày) phải nhỏ hơn hoặc bằng ngày kết thúc (Đến ngày).');
+      return;
+    }
+    if (topDateFrom > today || topDateTo > today) {
+      toast.error('Không được chọn ngày trong tương lai.');
+      return;
+    }
+    setAppliedTopRange({ from: topDateFrom, to: topDateTo });
+    fetchReport({
+      period: 'Tùy chỉnh',
+      startDate: topDateFrom,
+      endDate: topDateTo,
+    });
   };
 
   const handleCategorySelect = (id, name) => {
@@ -60,28 +147,43 @@ export default function AdminReports() {
   const handleGranularityChange = (mode) => {
     setRevenueGranularity(mode);
     if (mode === 'custom') {
+      if (customDateFrom && customDateTo && customDateFrom > customDateTo) {
+        setCustomDateFrom(monthStart);
+        setCustomDateTo(today);
+      }
       setShowCustomRangePopover(true);
     } else {
       setShowCustomRangePopover(false);
       setCustomBadgeText('');
-      fetchReport(mode);
+      fetchReport({ granularity: mode });
     }
   };
 
   const handleApplyCustomRange = () => {
     if (!customDateFrom || !customDateTo) {
-      toast.error('Vui lòng chọn đầy đủ từ ngày và đến ngày');
+      toast.error('Vui lòng chọn đầy đủ từ ngày và đến ngày.');
       return;
     }
-    const fParts = customDateFrom.split('-');
-    const tParts = customDateTo.split('-');
-    const fFmt = fParts.length === 3 ? `${fParts[2]}/${fParts[1]}/${fParts[0]}` : customDateFrom;
-    const tFmt = tParts.length === 3 ? `${tParts[2]}/${tParts[1]}/${tParts[0]}` : customDateTo;
+    if (customDateFrom > customDateTo) {
+      toast.error('Ngày bắt đầu (Từ ngày) phải nhỏ hơn hoặc bằng ngày kết thúc (Đến ngày).');
+      return;
+    }
+    if (customDateFrom > today || customDateTo > today) {
+      toast.error('Không được chọn ngày trong tương lai.');
+      return;
+    }
+
+    const fFmt = formatDisplayDate(customDateFrom);
+    const tFmt = formatDisplayDate(customDateTo);
 
     setCustomBadgeText(`Khoảng thời gian: ${fFmt} - ${tFmt} (Chỉ tính giao dịch thành công)`);
     setShowCustomRangePopover(false);
     setRevenueGranularity('custom');
-    fetchReport('custom');
+    fetchReport({
+      granularity: 'custom',
+      startDate: customDateFrom,
+      endDate: customDateTo,
+    });
   };
 
   const handleExportExcel = async () => {
@@ -151,7 +253,11 @@ export default function AdminReports() {
               type="button"
             >
               <span className="material-symbols-outlined text-blue-600 text-[18px]">calendar_today</span>
-              <span>{selectedPeriod}</span>
+              <span>
+                {selectedPeriod === 'Tùy chỉnh'
+                  ? `Tùy chỉnh (${formatDisplayDate(appliedTopRange.from)} - ${formatDisplayDate(appliedTopRange.to)})`
+                  : selectedPeriod}
+              </span>
               <span className="material-symbols-outlined text-slate-400 text-[18px]">expand_more</span>
             </button>
 
@@ -241,6 +347,68 @@ export default function AdminReports() {
           </div>
         </div>
       </div>
+
+      {/* Thanh chọn khoảng thời gian tùy chỉnh cho bộ lọc tổng quan phía trên */}
+      {selectedPeriod === 'Tùy chỉnh' && (
+        <div className="bg-white border border-blue-200 rounded-xl p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+            <span className="material-symbols-outlined text-blue-600 text-[20px]">date_range</span>
+            <span>Chọn khoảng thời gian báo cáo tùy chỉnh</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-medium text-slate-600" htmlFor="topDateFrom">
+                Từ ngày
+              </label>
+              <input
+                id="topDateFrom"
+                type="date"
+                value={topDateFrom}
+                max={topDateTo && topDateTo < today ? topDateTo : today}
+                onChange={(e) => setTopDateFrom(e.target.value)}
+                className="h-9 px-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 font-medium focus:outline-none focus:border-blue-600 focus:bg-white"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-medium text-slate-600" htmlFor="topDateTo">
+                Đến ngày
+              </label>
+              <input
+                id="topDateTo"
+                type="date"
+                value={topDateTo}
+                min={topDateFrom || undefined}
+                max={today}
+                onChange={(e) => setTopDateTo(e.target.value)}
+                className="h-9 px-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 font-medium focus:outline-none focus:border-blue-600 focus:bg-white"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleApplyTopCustomRange}
+              disabled={!topDateFrom || !topDateTo || isTopDateInvalid || isTopDateFuture}
+              className="h-9 px-4 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-1 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[16px]">done</span>
+              <span>Áp dụng</span>
+            </button>
+          </div>
+
+          {(isTopDateInvalid || isTopDateFuture) && (
+            <div className="w-full lg:w-auto flex items-center gap-1.5 text-xs text-rose-600 font-medium">
+              <span className="material-symbols-outlined text-[16px]">error_outline</span>
+              <span>
+                {isTopDateInvalid
+                  ? 'Từ ngày phải nhỏ hơn hoặc bằng Đến ngày.'
+                  : 'Không được chọn ngày trong tương lai.'}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Loading & Error Notice */}
       {loading && (
@@ -450,6 +618,7 @@ export default function AdminReports() {
                           id="customDateFrom"
                           type="date"
                           value={customDateFrom}
+                          max={customDateTo && customDateTo < today ? customDateTo : today}
                           onChange={(e) => setCustomDateFrom(e.target.value)}
                           className="w-full h-9 pl-9 pr-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 font-medium focus:outline-none focus:border-blue-600 focus:bg-white transition-colors"
                         />
@@ -467,15 +636,28 @@ export default function AdminReports() {
                           id="customDateTo"
                           type="date"
                           value={customDateTo}
+                          min={customDateFrom || undefined}
+                          max={today}
                           onChange={(e) => setCustomDateTo(e.target.value)}
                           className="w-full h-9 pl-9 pr-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 font-medium focus:outline-none focus:border-blue-600 focus:bg-white transition-colors"
                         />
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
-                      <span className="material-symbols-outlined text-indigo-500 text-[14px]">info</span>
-                      <span>Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc</span>
-                    </div>
+                    {isChartDateInvalid || isChartDateFuture ? (
+                      <div className="flex items-start gap-1.5 text-[11px] text-rose-600 font-medium bg-rose-50 border border-rose-200 rounded-lg p-2">
+                        <span className="material-symbols-outlined text-rose-600 text-[14px] shrink-0 mt-0.5">error_outline</span>
+                        <span>
+                          {isChartDateInvalid
+                            ? 'Ngày bắt đầu (Từ ngày) phải nhỏ hơn hoặc bằng ngày kết thúc (Đến ngày).'
+                            : 'Không được chọn ngày trong tương lai.'}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
+                        <span className="material-symbols-outlined text-indigo-500 text-[14px]">info</span>
+                        <span>Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc</span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 mt-1">
                       <button
                         type="button"
@@ -487,7 +669,8 @@ export default function AdminReports() {
                       <button
                         type="button"
                         onClick={handleApplyCustomRange}
-                        className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow-2xs hover:bg-blue-700 transition-colors flex items-center gap-1 cursor-pointer"
+                        disabled={!customDateFrom || !customDateTo || isChartDateInvalid || isChartDateFuture}
+                        className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white shadow-2xs hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1 cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-[16px]">done</span>
                         <span>Áp dụng</span>
@@ -500,10 +683,10 @@ export default function AdminReports() {
           </div>
 
           {/* Custom Date Badge */}
-          {customBadgeText && (
+          {(reportData?.revenueChart?.badgeText || customBadgeText) && (
             <div className="mb-2 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 border border-blue-200/60 text-xs text-blue-700">
               <span className="material-symbols-outlined text-blue-600 text-[16px]">date_range</span>
-              <span className="font-medium">{customBadgeText}</span>
+              <span className="font-medium">{reportData?.revenueChart?.badgeText || customBadgeText}</span>
             </div>
           )}
 
@@ -511,7 +694,16 @@ export default function AdminReports() {
           <div className="flex items-center gap-4 mb-2 text-xs text-slate-600">
             <div className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded bg-blue-600"></span>
-              <span>Doanh thu {revenueGranularity === 'month' ? 'tháng này' : revenueGranularity === 'day' ? 'ngày này' : 'tuần này'}</span>
+              <span>
+                Doanh thu{' '}
+                {revenueGranularity === 'month'
+                  ? 'tháng này'
+                  : revenueGranularity === 'day'
+                    ? 'ngày này'
+                    : revenueGranularity === 'custom'
+                      ? 'theo khoảng đã chọn'
+                      : 'tuần này'}
+              </span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-3 h-0.5 bg-blue-300"></span>

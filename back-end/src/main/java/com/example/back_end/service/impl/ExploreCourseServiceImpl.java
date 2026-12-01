@@ -3,6 +3,7 @@ package com.example.back_end.service.impl;
 
 import com.example.back_end.dto.response.CourseSearchResponse;
 import com.example.back_end.dto.response.PageResponse;
+import com.example.back_end.entity.Category;
 import com.example.back_end.entity.Course;
 import com.example.back_end.enumType.CourseStatus;
 import com.example.back_end.mapper.CourseMapper;
@@ -14,6 +15,8 @@ import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Order;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -268,11 +271,18 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
         List<Predicate> predicates =
                 new ArrayList<>();
 
-        // 1. Chỉ lấy khóa học đã Published
+        // 1. Chỉ lấy khóa học đã Published và danh mục đang hiển thị
         predicates.add(
                 cb.equal(
                         root.get("status"),
                         CourseStatus.Published
+                )
+        );
+        Join<Course, Category> categoryJoin = root.join("category", JoinType.LEFT);
+        predicates.add(
+                cb.or(
+                        cb.isNull(categoryJoin.get("categoryId")),
+                        cb.isTrue(categoryJoin.get("status"))
                 )
         );
 
@@ -312,8 +322,7 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
         if (categoryId != null) {
             predicates.add(
                     cb.equal(
-                            root.get("category")
-                                    .get("categoryId"),
+                            categoryJoin.get("categoryId"),
                             categoryId
                     )
             );

@@ -30,6 +30,8 @@ public class StudentQuizDetailResponse {
     private Integer timeLimit; // Thời lượng phút, ví dụ: 45
     private Integer totalQuestions;
     private Integer passPercentage; // Mặc định 70%
+    private Boolean alreadySubmitted;
+    private StudentQuizSubmitResponse existingResult;
 
     private List<QuestionItem> questions;
 

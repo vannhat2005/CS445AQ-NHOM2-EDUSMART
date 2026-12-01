@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import {
   getStudentQuizDetail,
+  getStudentQuizResult,
   submitStudentQuiz,
 } from "../../services/student/quizService";
 import { aiChatService } from "../../services/aiChatService";
@@ -96,18 +97,37 @@ export default function QuizExamPage() {
     const controller = new AbortController();
     setLoading(true);
     setError("");
+    setResultData(null);
+    setSelectedAnswers({});
+    setFlaggedQuestions({});
+    setOpenExplanations({});
+    setAiExplanations({});
+    setCurrentIndex(0);
 
     getStudentQuizDetail(quizId || 1, controller.signal)
       .then((data) => {
         setQuizData(data);
-        startTimeRef.current = Date.now();
-        if (data?.isTimed) {
-          const timeLimitSecs = (data.timeLimit || 45) * 60;
-          setRemainingSeconds(timeLimitSecs);
-          initialTimeRef.current = timeLimitSecs;
-        } else {
+        if (data?.alreadySubmitted && data?.existingResult) {
+          const restoredSelections = {};
+          (data.existingResult.feedback || []).forEach((fb) => {
+            if (fb.questionId != null && fb.selectedAnswerId != null) {
+              restoredSelections[fb.questionId] = fb.selectedAnswerId;
+            }
+          });
+          setSelectedAnswers(restoredSelections);
+          setResultData(data.existingResult);
           setRemainingSeconds(0);
           initialTimeRef.current = 0;
+        } else {
+          startTimeRef.current = Date.now();
+          if (data?.isTimed) {
+            const timeLimitSecs = (data.timeLimit || 45) * 60;
+            setRemainingSeconds(timeLimitSecs);
+            initialTimeRef.current = timeLimitSecs;
+          } else {
+            setRemainingSeconds(0);
+            initialTimeRef.current = 0;
+          }
         }
       })
       .catch((err) => {
@@ -219,6 +239,17 @@ export default function QuizExamPage() {
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       console.error("Lỗi nộp bài:", err);
+      if (err?.status === 409) {
+        try {
+          const savedResult = await getStudentQuizResult(quizId || 1);
+          setResultData(savedResult);
+          toast(err?.message || "Bạn đã hoàn thành bài kiểm tra này trước đó.");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        } catch {
+          // Rơi xuống hiển thị toast lỗi bên dưới nếu không tải lại được kết quả
+        }
+      }
       toast.error(err?.message || "Không thể gửi kết quả nộp bài. Vui lòng thử lại!");
     } finally {
       setSubmitting(false);
@@ -284,8 +315,8 @@ export default function QuizExamPage() {
     const isPassed = Boolean(resultData.passed);
     const isTimedExam = Boolean(resultData.isTimed ?? quizData?.isTimed);
     const timeLimitMins = resultData.timeLimit || quizData?.timeLimit || 45;
-    const timeSpentSecs = resultData.timeSpentSeconds != null ? resultData.timeSpentSeconds : Math.round((Date.now() - startTimeRef.current) / 1000);
-    const timeSpentMins = Math.max(1, Math.round(timeSpentSecs / 60));
+    const hasTimeSpent = resultData.timeSpentSeconds != null;
+    const timeSpentMins = hasTimeSpent ? Math.max(1, Math.round(resultData.timeSpentSeconds / 60)) : null;
 
     // Stroke dashoffset: chu vi đường tròn r=50 là 314.159
     const strokeDashoffset = 314.159 * (1 - Math.min(10, Math.max(0, scoreNum)) / 10);
@@ -317,19 +348,19 @@ export default function QuizExamPage() {
       });
     }
 
-    const toggleExplanation = async (q) => {
+    const toggleExplanation = async (q, forceRetry = false) => {
       const qId = typeof q === "object" ? q.questionId : q;
       const questionObj = typeof q === "object" ? q : (questions.find((item) => item.questionId === qId) || {});
-      const willOpen = !openExplanations[qId];
+      const willOpen = forceRetry ? true : !openExplanations[qId];
       setOpenExplanations((prev) => ({
         ...prev,
         [qId]: willOpen,
       }));
 
-      if (willOpen && !aiExplanations[qId]) {
+      if (willOpen && (forceRetry || !aiExplanations[qId])) {
         setAiExplanations((prev) => ({
           ...prev,
-          [qId]: { loading: true, text: "", citations: [] },
+          [qId]: { loading: true, text: "", citations: [], error: null },
         }));
 
         try {
@@ -352,23 +383,32 @@ export default function QuizExamPage() {
               "Hãy phân tích chi tiết câu hỏi trắc nghiệm này dựa trên bài giảng PDF và giải thích vì sao đáp án đúng.",
           });
 
+          const isAiError = res?.aiGenerated === false || res?.success === false || Boolean(res?.errorMessage);
           setAiExplanations((prev) => ({
             ...prev,
             [qId]: {
               loading: false,
               text: res?.reply || questionObj.explanation || fb.explanation,
               citations: res?.citations || [],
+              error: isAiError ? (res?.errorMessage || "Mô hình AI không thể phản hồi lúc này.") : null,
             },
           }));
         } catch (err) {
           console.error("Lỗi tải AI explanation:", err);
           const fb = feedbackMap[qId] || {};
+          const serverError =
+            err?.response?.data?.errorMessage ||
+            err?.response?.data?.reply ||
+            err?.response?.data?.message ||
+            err?.message ||
+            "Không thể kết nối tới dịch vụ AI.";
           setAiExplanations((prev) => ({
             ...prev,
             [qId]: {
               loading: false,
-              text: questionObj.explanation || fb.explanation || "Không thể tải phân tích AI lúc này.",
+              text: questionObj.explanation || fb.explanation || "",
               citations: [],
+              error: serverError,
             },
           }));
         }
@@ -515,9 +555,9 @@ export default function QuizExamPage() {
                     <div>
                       <div className="font-label-sm text-label-sm text-on-surface-variant">Thời gian làm bài</div>
                       <div className="font-title-sm text-title-sm text-on-surface font-semibold">
-                        {isTimedExam
-                          ? `${timeSpentMins} phút / ${timeLimitMins} phút`
-                          : `${timeSpentMins} phút (Tự do)`}
+                        {hasTimeSpent
+                          ? (isTimedExam ? `${timeSpentMins} phút / ${timeLimitMins} phút` : `${timeSpentMins} phút (Tự do)`)
+                          : (isTimedExam ? `Đã hoàn thành (Giới hạn ${timeLimitMins} phút)` : "Đã hoàn thành (Tự do)")}
                       </div>
                     </div>
                   </div>
@@ -581,7 +621,7 @@ export default function QuizExamPage() {
                 {/* Notice: Single Attempt Policy */}
                 <div className="bg-surface-container-low px-space-sm py-2 rounded-lg flex items-center gap-space-xs font-label-sm text-label-sm text-on-surface-variant">
                   <span className="material-symbols-outlined text-[16px] text-outline">lock</span>
-                  <span>Bài kiểm tra tính điểm trực tiếp và được lưu vào học bạ theo quy chế đào tạo.</span>
+                  <span>Mỗi bài kiểm tra chỉ được thực hiện đúng 1 lần. Kết quả của bạn đã được lưu trực tiếp vào hệ thống.</span>
                 </div>
 
                 {/* Primary Actions: TUYỆT ĐỐI KHÔNG CÓ NÚT RETAKE */}
@@ -856,9 +896,30 @@ export default function QuizExamPage() {
                             </div>
                           ) : (
                             <>
-                              <div className="font-body-md text-body-md text-on-surface leading-relaxed">
-                                <FormattedExplanation text={aiExplanations[q.questionId]?.text || explanationText || "Đáp án đã được hệ thống kiểm duyệt và đánh giá chính xác theo tài liệu chuẩn của chương học."} />
-                              </div>
+                              {aiExplanations[q.questionId]?.error && (
+                                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 flex items-start justify-between gap-3">
+                                  <div className="flex items-start gap-2">
+                                    <span className="material-symbols-outlined text-[18px] text-red-600 shrink-0 mt-0.5">error_outline</span>
+                                    <div>
+                                      <p className="font-bold text-red-900">Thông báo lỗi từ hệ thống AI</p>
+                                      <p className="text-xs mt-0.5 leading-relaxed">{aiExplanations[q.questionId].error}</p>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleExplanation(q, true)}
+                                    className="shrink-0 rounded-lg bg-red-600 hover:bg-red-700 px-3 py-1.5 text-xs font-semibold text-white transition cursor-pointer"
+                                  >
+                                    Thử lại
+                                  </button>
+                                </div>
+                              )}
+
+                              {(aiExplanations[q.questionId]?.text || explanationText) && (
+                                <div className="font-body-md text-body-md text-on-surface leading-relaxed">
+                                  <FormattedExplanation text={aiExplanations[q.questionId]?.text || explanationText} />
+                                </div>
+                              )}
 
                               {aiExplanations[q.questionId]?.citations && aiExplanations[q.questionId].citations.length > 0 && (
                                 <div className="pt-2 flex flex-wrap gap-2 items-center">
@@ -1383,14 +1444,16 @@ export default function QuizExamPage() {
           <div className="bg-surface-container-lowest rounded-2xl max-w-md w-full p-6 shadow-2xl flex flex-col gap-5 border border-surface-variant/40">
             {/* Modal Header */}
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-error-container text-error flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-[28px]">notification_important</span>
+              <div className={`w-12 h-12 rounded-xl ${unansweredCount > 0 ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"} flex items-center justify-center shrink-0`}>
+                <span className="material-symbols-outlined text-[28px]">{unansweredCount > 0 ? "warning" : "task_alt"}</span>
               </div>
               <div>
-                <h2 className="font-headline-sm text-headline-sm text-on-surface font-bold">Xác nhận nộp bài?</h2>
-                <span className="font-label-md text-label-md text-on-surface-variant">
+                <h2 className="text-xl font-bold text-slate-900">
+                  {unansweredCount > 0 ? "Bạn có chắc chắn nộp bài không?" : "Xác nhận nộp bài?"}
+                </h2>
+                <span className="text-sm font-medium text-slate-600">
                   {unansweredCount > 0
-                    ? `Bạn vẫn còn ${unansweredCount} câu hỏi chưa hoàn thành!`
+                    ? `Bạn vẫn còn ${unansweredCount} câu hỏi chưa khoanh đáp án!`
                     : "Bạn đã hoàn thành tất cả các câu hỏi!"}
                 </span>
               </div>
@@ -1415,21 +1478,27 @@ export default function QuizExamPage() {
             </div>
 
             <p className="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
-              Sau khi bấm xác nhận nộp, hệ thống sẽ chốt điểm số và bạn sẽ không thể thay đổi các câu trả lời đã lưu.
+              {unansweredCount > 0
+                ? "Những câu hỏi chưa khoanh đáp án sẽ được tính là sai. Sau khi nộp bài, bạn sẽ không thể thay đổi đáp án."
+                : "Sau khi bấm xác nhận nộp, hệ thống sẽ chốt điểm số và bạn sẽ không thể thay đổi các câu trả lời đã lưu."}
             </p>
 
-            {/* Action Buttons */}
+            {/* Action Buttons: 2 options Có hoặc Không */}
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
-                className="px-5 py-2.5 rounded-lg bg-surface-container-high hover:bg-surface-variant text-on-surface font-label-lg text-label-lg transition-colors cursor-pointer"
+                className="px-6 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-sm transition-colors cursor-pointer"
                 onClick={() => setShowSubmitConfirm(false)}
                 type="button"
                 disabled={submitting}
               >
-                Tiếp tục làm bài
+                Không
               </button>
               <button
-                className="px-5 py-2.5 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg shadow-md transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className={`px-6 py-2.5 rounded-xl ${
+                  unansweredCount > 0
+                    ? "bg-amber-600 hover:bg-amber-700 text-white"
+                    : "bg-blue-600 hover:bg-blue-700 text-white"
+                } font-bold text-sm shadow-md transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50`}
                 onClick={executeSubmit}
                 type="button"
                 disabled={submitting}
@@ -1441,8 +1510,8 @@ export default function QuizExamPage() {
                   </>
                 ) : (
                   <>
-                    <span className="material-symbols-outlined text-[18px]">done_all</span>
-                    <span>Xác nhận nộp ngay</span>
+                    <span className="material-symbols-outlined text-[18px]">check</span>
+                    <span>Có</span>
                   </>
                 )}
               </button>

@@ -268,6 +268,7 @@ public class CourseController {
     getCourseCurriculum(
             @PathVariable Integer courseId
     ) {
+        Integer userId = getCurrentUserId();
 
         return ApiResponse
                 .<CourseCurriculumResponse>builder()
@@ -276,7 +277,8 @@ public class CourseController {
                 )
                 .result(
                         courseService.getCourseCurriculum(
-                                courseId
+                                courseId,
+                                userId
                         )
                 )
                 .build();

@@ -25,6 +25,16 @@ public class StudentQuizController {
                 .build();
     }
 
+    @GetMapping("/{quizId}/result")
+    public ApiResponse<StudentQuizSubmitResponse> getQuizResult(@PathVariable Integer quizId) {
+        StudentQuizSubmitResponse result = studentQuizService.getQuizResult(quizId);
+        return ApiResponse.<StudentQuizSubmitResponse>builder()
+                .code(1000)
+                .message("Lấy kết quả bài kiểm tra thành công")
+                .result(result)
+                .build();
+    }
+
     @PostMapping("/{quizId}/submit")
     public ApiResponse<StudentQuizSubmitResponse> submitQuiz(
             @PathVariable Integer quizId,

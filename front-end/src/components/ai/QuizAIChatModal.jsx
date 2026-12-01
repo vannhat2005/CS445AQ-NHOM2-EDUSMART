@@ -83,60 +83,75 @@ export default function QuizAIChatModal({
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const messagesEndRef = useRef(null);
+  const scrollContainerRef = useRef(null);
 
   // Khi modal mở, tự động gọi AI phân tích câu hỏi ban đầu
-  useEffect(() => {
-    if (!isOpen || !question) return;
-
+  const fetchInitialAnalysis = async () => {
+    if (!question) return;
     const optionsList = (question.options || []).map((o, idx) => {
       const label = o.label || String.fromCharCode(65 + idx);
       return `${label}. ${o.title || o.content || ""}`;
     });
 
-    const initialFetch = async () => {
-      setLoading(true);
-      setMessages([]);
+    setLoading(true);
+    setMessages([]);
 
-      try {
-        const response = await aiChatService.chatQuiz({
-          questionText: question.content || "",
-          options: optionsList,
-          selectedOption: selectedAnswerTitle || "Chưa chọn đáp án",
-          lessonId,
-          courseId,
-          questionId: question.questionId,
-          resultId,
-          userQuery:
-            "Hãy phân tích chi tiết câu hỏi trắc nghiệm này dựa trên bài giảng PDF và giải thích vì sao đáp án đúng.",
-        });
+    try {
+      const response = await aiChatService.chatQuiz({
+        questionText: question.content || "",
+        options: optionsList,
+        selectedOption: selectedAnswerTitle || "Chưa chọn đáp án",
+        lessonId,
+        courseId,
+        questionId: question.questionId,
+        resultId,
+        userQuery:
+          "Hãy phân tích chi tiết câu hỏi trắc nghiệm này dựa trên bài giảng PDF và giải thích vì sao đáp án đúng.",
+      });
 
-        const initialReply = {
+      const isAiError = response?.aiGenerated === false || response?.success === false || Boolean(response?.errorMessage);
+      const initialReply = {
+        role: "assistant",
+        content: response?.reply || "Đã phân tích câu hỏi dựa trên tài liệu bài học.",
+        citations: response?.citations || [],
+        isError: isAiError,
+        errorMessage: response?.errorMessage || null,
+        retryAction: isAiError ? () => fetchInitialAnalysis() : null,
+      };
+      setMessages([initialReply]);
+    } catch (err) {
+      console.error("Lỗi phân tích câu hỏi bằng AI:", err);
+      const serverError =
+        err?.response?.data?.errorMessage ||
+        err?.response?.data?.reply ||
+        err?.response?.data?.message ||
+        err?.message ||
+        "Không thể kết nối tới EduSmart AI để phân tích câu này. Vui lòng thử lại sau.";
+      setMessages([
+        {
           role: "assistant",
-          content: response?.reply || "Đã phân tích câu hỏi dựa trên tài liệu bài học.",
-          citations: response?.citations || [],
-        };
-        setMessages([initialReply]);
-      } catch (err) {
-        console.error("Lỗi phân tích câu hỏi bằng AI:", err);
-        setMessages([
-          {
-            role: "assistant",
-            content: "⚠️ Không thể kết nối tới EduSmart AI để phân tích câu này. Vui lòng thử lại sau.",
-            citations: [],
-          },
-        ]);
-      } finally {
-        setLoading(false);
-      }
-    };
+          content: serverError,
+          citations: [],
+          isError: true,
+          errorMessage: serverError,
+          retryAction: () => fetchInitialAnalysis(),
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    initialFetch();
+  useEffect(() => {
+    if (!isOpen || !question) return;
+    fetchInitialAnalysis();
   }, [isOpen, question?.questionId]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+    }
+  }, [messages.length, loading]);
 
   if (!isOpen || !question) return null;
 
@@ -166,20 +181,33 @@ export default function QuizAIChatModal({
         userQuery: text,
       });
 
+      const isAiError = response?.aiGenerated === false || response?.success === false || Boolean(response?.errorMessage);
       const aiMsg = {
         role: "assistant",
         content: response?.reply || "Không tìm thấy thông tin bổ sung cho thắc mắc này.",
         citations: response?.citations || [],
+        isError: isAiError,
+        errorMessage: response?.errorMessage || null,
+        retryAction: isAiError ? () => handleSendMessage(text) : null,
       };
       setMessages((prev) => [...prev, aiMsg]);
     } catch (err) {
       console.error("Lỗi trao đổi AI về câu hỏi:", err);
+      const serverError =
+        err?.response?.data?.errorMessage ||
+        err?.response?.data?.reply ||
+        err?.response?.data?.message ||
+        err?.message ||
+        "Gặp lỗi khi gửi câu hỏi tới AI. Vui lòng thử lại.";
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "⚠️ Gặp lỗi khi gửi câu hỏi. Vui lòng thử lại.",
+          content: serverError,
           citations: [],
+          isError: true,
+          errorMessage: serverError,
+          retryAction: () => handleSendMessage(text),
         },
       ]);
     } finally {
@@ -223,7 +251,11 @@ export default function QuizAIChatModal({
         </div>
 
         {/* Message Thread */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-slate-50/50">
+        <div
+          ref={scrollContainerRef}
+          style={{ overflowAnchor: "none" }}
+          className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-4 bg-slate-50/50"
+        >
           {messages.map((m, idx) => {
             const isUser = m.role === "user";
             return (
@@ -235,14 +267,35 @@ export default function QuizAIChatModal({
                   className={`max-w-[90%] rounded-2xl p-4 shadow-2xs ${
                     isUser
                       ? "bg-blue-600 text-white rounded-tr-xs"
-                      : "bg-white border border-slate-200 text-slate-800 rounded-tl-xs"
+                      : m.isError
+                        ? "bg-red-50 border border-red-200 text-red-900 rounded-tl-xs"
+                        : "bg-white border border-slate-200 text-slate-800 rounded-tl-xs"
                   }`}
                 >
                   {isUser ? (
                     <p className="text-sm font-medium whitespace-pre-wrap">{m.content}</p>
                   ) : (
                     <div>
+                      {m.isError && (
+                        <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-red-700">
+                          <span className="material-symbols-outlined text-[16px]">error_outline</span>
+                          <span>Thông báo lỗi từ hệ thống AI</span>
+                        </div>
+                      )}
                       <FormattedMessage text={m.content} />
+
+                      {m.isError && m.retryAction && !loading && (
+                        <div className="mt-2.5 pt-2 border-t border-red-200/70">
+                          <button
+                            type="button"
+                            onClick={m.retryAction}
+                            className="inline-flex items-center gap-1 rounded-lg bg-red-600 hover:bg-red-700 px-3 py-1.5 text-xs font-semibold text-white transition cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-[14px]">refresh</span>
+                            Thử phân tích lại
+                          </button>
+                        </div>
+                      )}
 
                       {m.citations && m.citations.length > 0 && (
                         <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap gap-1.5 items-center">
@@ -278,8 +331,6 @@ export default function QuizAIChatModal({
               </div>
             </div>
           )}
-
-          <div ref={messagesEndRef} />
         </div>
 
         {/* Quick Suggestion Chips */}
@@ -294,9 +345,10 @@ export default function QuizAIChatModal({
                 key={idx}
                 type="button"
                 onClick={() => handleSendMessage(s)}
-                className="text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 font-medium transition-colors cursor-pointer border border-slate-200/60"
+                className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 font-medium transition-colors cursor-pointer border border-slate-200/60"
               >
-                💡 {s}
+                <span className="material-symbols-outlined text-[13px] text-indigo-600">lightbulb</span>
+                <span>{s}</span>
               </button>
             ))}
           </div>

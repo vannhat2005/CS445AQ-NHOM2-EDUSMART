@@ -42,6 +42,13 @@ public class SecurityConfig {
                 .cors(cors -> {})
 
                 // ==========================================
+                // 2.1. FRAME OPTIONS (Cho phép nhúng PDF và video trong iframe/object)
+                // ==========================================
+                .headers(headers -> headers
+                        .frameOptions(frame -> frame.disable())
+                )
+
+                // ==========================================
                 // 3. JWT - KHÔNG DÙNG SESSION
                 // ==========================================
                 .sessionManagement(session ->

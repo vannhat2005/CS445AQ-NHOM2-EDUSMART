@@ -3,6 +3,7 @@ package com.example.back_end.dto.response;
 
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @Data
@@ -23,6 +24,7 @@ public class StudentLessonDetailResponse {
 
     private List<LessonContentItem> contents;
     private List<LessonQuizItem> quizzes;
+    private LessonQuizItem chapterQuiz;
 
     @Data
     @Builder
@@ -45,5 +47,9 @@ public class StudentLessonDetailResponse {
 
         private Integer quizId;
         private String title;
+        private Boolean attempted;
+        private Integer resultId;
+        private BigDecimal score;
+        private Boolean passed;
     }
 }

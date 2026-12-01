@@ -143,6 +143,35 @@ public class FileStorageServiceImpl implements FileStorageService {
     }
 
     @Override
+    public Path loadPdfPath(String fileName) {
+        if (fileName == null || fileName.isBlank() || fileName.contains("..")) {
+            return null;
+        }
+
+        String cleanName = fileName.contains("/")
+                ? fileName.substring(fileName.lastIndexOf('/') + 1)
+                : fileName;
+
+        List<Path> candidateFolders = List.of(
+                resolveFolder("uploads/pdfs"),
+                Paths.get("uploads/pdfs").toAbsolutePath().normalize(),
+                Paths.get("back-end/uploads/pdfs").toAbsolutePath().normalize(),
+                resolveFolder("uploads/lesson-contents"),
+                Paths.get("uploads/lesson-contents").toAbsolutePath().normalize(),
+                Paths.get("back-end/uploads/lesson-contents").toAbsolutePath().normalize()
+        );
+
+        for (Path folder : candidateFolders) {
+            Path file = folder.resolve(cleanName).normalize();
+            if (Files.exists(file) && Files.isRegularFile(file)) {
+                return file;
+            }
+        }
+
+        return null;
+    }
+
+    @Override
     public Path getImagePath(String fileName) {
         if (fileName == null || fileName.isBlank() || fileName.contains("..")) {
             return null;
