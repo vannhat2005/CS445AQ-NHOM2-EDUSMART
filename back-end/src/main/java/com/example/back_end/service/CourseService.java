@@ -89,6 +89,11 @@ public interface CourseService {
             Integer courseId
     );
 
+    CourseCurriculumResponse getCourseCurriculum(
+            Integer courseId,
+            Integer userId
+    );
+
     // ==========================================
     // HỌC VIÊN: DANH SÁCH ĐÁNH GIÁ
     // ==========================================

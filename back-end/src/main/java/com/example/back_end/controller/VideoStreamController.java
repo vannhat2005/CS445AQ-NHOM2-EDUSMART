@@ -1,8 +1,12 @@
 package com.example.back_end.controller;
 
+import com.example.back_end.entity.Chapter;
 import com.example.back_end.entity.Course;
+import com.example.back_end.entity.Lesson;
 import com.example.back_end.entity.LessonContent;
 import com.example.back_end.entity.User;
+import com.example.back_end.enumType.CourseStatus;
+import com.example.back_end.enumType.GeneralStatus;
 import com.example.back_end.repository.CourseRegistrationRepository;
 import com.example.back_end.repository.LessonContentRepository;
 import com.example.back_end.repository.UserRepository;
@@ -74,12 +78,14 @@ public class VideoStreamController {
         // Kiểm tra quyền xem khóa học
         validateCourseAccess(currentUser, courseId);
 
-        // Tìm nội dung video trong bài học
+        // Tìm nội dung video đang Active trong bài học Active
         var contents = lessonContentRepository.findContentsByLessonId(lessonId);
         LessonContent videoContent = contents.stream()
                 .filter(c -> c.getContentType() != null && "Video".equalsIgnoreCase(c.getContentType().name()))
                 .findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Bài học chưa có nội dung video"));
+
+        validateContentVisibleIfStudent(currentUser, videoContent, courseId);
 
         String contentData = videoContent.getContentData();
         if (contentData == null || contentData.isBlank()) {
@@ -117,7 +123,33 @@ public class VideoStreamController {
 
                 Course course = content.getLesson().getChapter().getCourse();
                 validateCourseAccess(currentUser, course.getCourseId(), course.getInstructor() != null ? course.getInstructor().getUserId() : null);
+                validateContentVisibleIfStudent(currentUser, content, course.getCourseId());
             }
+        }
+    }
+
+    private void validateContentVisibleIfStudent(User currentUser, LessonContent content, Integer expectedCourseId) {
+        boolean isAdmin = currentUser.getRole() != null && "ADMIN".equalsIgnoreCase(currentUser.getRole().getRoleName());
+        if (isAdmin) {
+            return;
+        }
+        Lesson lesson = content.getLesson();
+        Chapter chapter = lesson != null ? lesson.getChapter() : null;
+        Course course = chapter != null ? chapter.getCourse() : null;
+        boolean isInstructor = course != null && course.getInstructor() != null
+                && course.getInstructor().getUserId().equals(currentUser.getUserId());
+        if (isInstructor) {
+            return;
+        }
+        boolean categoryHidden = course != null && course.getCategory() != null
+                && Boolean.FALSE.equals(course.getCategory().getStatus());
+        if (content.getStatus() != GeneralStatus.Active
+                || lesson == null || lesson.getStatus() != GeneralStatus.Active
+                || chapter == null || chapter.getStatus() != GeneralStatus.Active
+                || course == null || !course.getCourseId().equals(expectedCourseId)
+                || course.getStatus() != CourseStatus.Published
+                || categoryHidden) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Nội dung bài học hiện đang bị ẩn");
         }
     }
 

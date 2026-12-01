@@ -36,7 +36,7 @@ public class LessonPdfProducer {
                 .build();
 
         boolean kafkaSent = false;
-        Boolean kafkaEnabled = aiProperties.getKafka().getEnabled();
+        Boolean kafkaEnabled = aiProperties.getKafka() != null ? aiProperties.getKafka().getEnabled() : false;
 
         if (Boolean.TRUE.equals(kafkaEnabled)) {
             KafkaTemplate<String, String> kafkaTemplate = kafkaTemplateProvider.getIfAvailable();
@@ -72,31 +72,55 @@ public class LessonPdfProducer {
         }
     }
 
-    private void triggerDirectIngest(String fileName, Integer lessonId, Integer courseId) {
-        CompletableFuture.runAsync(() -> {
-            try {
-                File pdfFile = new File(aiProperties.getRag().getUploadDir(), fileName);
-                if (!pdfFile.exists()) {
-                    File alt = new File("uploads/pdfs", fileName);
-                    if (alt.exists()) {
-                        pdfFile = alt;
-                    } else {
-                        log.warn("[Direct Ingest Fallback] Không tìm thấy file: {}", pdfFile.getAbsolutePath());
-                        return;
-                    }
-                }
-                List<PdfLoader.ChunkItem> chunks = pdfLoader.loadAndChunkPdf(
-                        pdfFile,
-                        lessonId,
-                        courseId,
-                        aiProperties.getRag().getChunkSize(),
-                        aiProperties.getRag().getChunkOverlap()
-                );
-                int saved = vectorDb.upsertChunks(chunks);
-                log.info("[Direct Ingest Fallback] Đã tự động băm {} chunks từ file {} và lưu vào MongoDB.", saved, fileName);
-            } catch (Exception e) {
-                log.error("[Direct Ingest Fallback] Lỗi khi xử lý file {}: {}", fileName, e.getMessage(), e);
+    public File findPdfFile(String fileName) {
+        if (fileName == null || fileName.isBlank()) return null;
+        String cleanName = fileName.contains("/") ? fileName.substring(fileName.lastIndexOf('/') + 1) : fileName;
+
+        List<File> candidates = List.of(
+                new File(aiProperties.getRag().getUploadDir(), cleanName),
+                new File("uploads/pdfs", cleanName),
+                new File("back-end/uploads/pdfs", cleanName),
+                new File("uploads/lesson-contents", cleanName),
+                new File("back-end/uploads/lesson-contents", cleanName),
+                new File("../uploads/pdfs", cleanName),
+                new File("../back-end/uploads/pdfs", cleanName)
+        );
+
+        for (File f : candidates) {
+            if (f.exists() && f.isFile()) {
+                return f;
             }
+        }
+        return null;
+    }
+
+    public int ingestPdfSync(File pdfFile, Integer lessonId, Integer courseId) {
+        if (pdfFile == null || !pdfFile.exists()) return 0;
+        try {
+            List<PdfLoader.ChunkItem> chunks = pdfLoader.loadAndChunkPdf(
+                    pdfFile,
+                    lessonId,
+                    courseId,
+                    aiProperties.getRag().getChunkSize(),
+                    aiProperties.getRag().getChunkOverlap()
+            );
+            int saved = vectorDb.upsertChunks(chunks);
+            log.info("[RAG Ingest] Đã băm {} chunks từ file {} và lưu vào Vector Store.", saved, pdfFile.getName());
+            return saved;
+        } catch (Exception e) {
+            log.error("[RAG Ingest] Lỗi khi xử lý file {}: {}", pdfFile.getName(), e.getMessage(), e);
+            return 0;
+        }
+    }
+
+    public void triggerDirectIngest(String fileName, Integer lessonId, Integer courseId) {
+        CompletableFuture.runAsync(() -> {
+            File pdfFile = findPdfFile(fileName);
+            if (pdfFile == null) {
+                log.warn("[Direct Ingest Fallback] Không tìm thấy file PDF '{}' trong các thư mục uploads.", fileName);
+                return;
+            }
+            ingestPdfSync(pdfFile, lessonId, courseId);
         });
     }
 }

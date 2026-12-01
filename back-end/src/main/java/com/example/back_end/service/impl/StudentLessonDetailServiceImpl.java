@@ -4,9 +4,13 @@ package com.example.back_end.service.impl;
 import com.example.back_end.dto.response.StudentLessonDetailResponse;
 
 import com.example.back_end.entity.Lesson;
+import com.example.back_end.entity.Quiz;
+import com.example.back_end.entity.QuizResult;
 import com.example.back_end.entity.User;
 
 import com.example.back_end.enumType.CourseStatus;
+import com.example.back_end.enumType.QuizStatus;
+import com.example.back_end.enumType.ResultStatus;
 
 import com.example.back_end.repository.*;
 
@@ -22,7 +26,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +44,9 @@ public class StudentLessonDetailServiceImpl
 
     private final QuizRepository
             lessonQuizRepository;
+
+    private final QuizResultRepository
+            quizResultRepository;
 
     private final CourseRegistrationRepository
             courseRegistrationRepository;
@@ -167,40 +178,63 @@ public class StudentLessonDetailServiceImpl
                 .toList();
 
         // ==========================================
-        // 7. LẤY QUIZ
+        // 7. LẤY QUIZ (CHỈ BÀI ĐÃ PUBLISHED) & KẾT QUẢ ĐÃ NỘP
         // ==========================================
 
-        List<StudentLessonDetailResponse.LessonQuizItem>
-                quizzes = lessonQuizRepository
-                .findQuizzesByLessonId(lessonId)
-                .stream()
-                .map(quiz ->
-                        StudentLessonDetailResponse
-                                .LessonQuizItem
-                                .builder()
-                                .quizId(
-                                        quiz.getQuizId()
-                                )
-                                .title(
-                                        quiz.getTitle()
-                                )
-                                .build()
-                )
+        List<Quiz> lessonQuizEntities = lessonQuizRepository.findQuizzesByLessonId(lessonId);
+
+        var chapter = lesson.getChapter();
+        Quiz chapterQuizEntity = chapter != null
+                ? lessonQuizRepository
+                        .findFirstByChapter_ChapterIdAndLessonIsNullAndStatusOrderByQuizIdAsc(
+                                chapter.getChapterId(),
+                                QuizStatus.Published
+                        )
+                        .orElse(null)
+                : null;
+
+        List<Integer> quizIds = new ArrayList<>();
+        for (Quiz q : lessonQuizEntities) {
+            if (q.getQuizId() != null) quizIds.add(q.getQuizId());
+        }
+        if (chapterQuizEntity != null && chapterQuizEntity.getQuizId() != null) {
+            quizIds.add(chapterQuizEntity.getQuizId());
+        }
+
+        Map<Integer, QuizResult> resultByQuizId = new HashMap<>();
+        if (!quizIds.isEmpty()) {
+            List<Integer> distinctQuizIds = quizIds.stream().filter(Objects::nonNull).distinct().toList();
+            for (QuizResult qr : quizResultRepository
+                    .findByStudent_UserIdAndQuiz_QuizIdInAndSubmittedAtIsNotNullOrderBySubmittedAtDescResultIdDesc(
+                            userId,
+                            distinctQuizIds
+                    )) {
+                if (qr.getQuiz() != null && qr.getQuiz().getQuizId() != null) {
+                    resultByQuizId.putIfAbsent(qr.getQuiz().getQuizId(), qr);
+                }
+            }
+        }
+
+        List<StudentLessonDetailResponse.LessonQuizItem> quizzes = lessonQuizEntities.stream()
+                .map(q -> toLessonQuizItem(q, resultByQuizId))
                 .toList();
+
+        StudentLessonDetailResponse.LessonQuizItem chapterQuizItem = chapterQuizEntity != null
+                ? toLessonQuizItem(chapterQuizEntity, resultByQuizId)
+                : null;
 
         // ==========================================
         // 8. TRẢ DỮ LIỆU
         // ==========================================
 
-        var chapter = lesson.getChapter();
-        var course = chapter.getCourse();
+        var course = chapter != null ? chapter.getCourse() : null;
 
         return StudentLessonDetailResponse.builder()
-                .courseId(course.getCourseId())
-                .courseTitle(course.getTitle())
+                .courseId(course != null ? course.getCourseId() : null)
+                .courseTitle(course != null ? course.getTitle() : null)
 
-                .chapterId(chapter.getChapterId())
-                .chapterTitle(chapter.getTitle())
+                .chapterId(chapter != null ? chapter.getChapterId() : null)
+                .chapterTitle(chapter != null ? chapter.getTitle() : null)
 
                 .lessonId(lesson.getLessonId())
                 .lessonTitle(lesson.getTitle())
@@ -208,6 +242,22 @@ public class StudentLessonDetailServiceImpl
 
                 .contents(contents)
                 .quizzes(quizzes)
+                .chapterQuiz(chapterQuizItem)
+                .build();
+    }
+
+    private StudentLessonDetailResponse.LessonQuizItem toLessonQuizItem(
+            Quiz quiz,
+            Map<Integer, QuizResult> resultByQuizId
+    ) {
+        QuizResult existing = quiz.getQuizId() != null ? resultByQuizId.get(quiz.getQuizId()) : null;
+        return StudentLessonDetailResponse.LessonQuizItem.builder()
+                .quizId(quiz.getQuizId())
+                .title(quiz.getTitle())
+                .attempted(existing != null)
+                .resultId(existing != null ? existing.getResultId() : null)
+                .score(existing != null ? existing.getScore() : null)
+                .passed(existing != null ? existing.getStatus() == ResultStatus.Pass : null)
                 .build();
     }
 }

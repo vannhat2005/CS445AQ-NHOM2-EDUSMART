@@ -12,8 +12,10 @@ import com.example.back_end.repository.*;
 import com.example.back_end.service.AdminReportService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -21,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -43,7 +46,10 @@ public class AdminReportServiceImpl implements AdminReportService {
             "#2563EB", "#16A34A", "#EA580C", "#9333EA", "#0284C7", "#E11D48", "#D97706", "#0D9488"
     };
 
-    private static final NumberFormat VND_FORMAT = NumberFormat.getInstance(new Locale("vi", "VN"));
+    private static final NumberFormat VND_FORMAT = NumberFormat.getInstance(Locale.of("vi", "VN"));
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final DateTimeFormatter VN_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter VN_SHORT_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM");
 
     @Override
     public AdminReportOverviewResponse getOverview(
@@ -53,12 +59,26 @@ public class AdminReportServiceImpl implements AdminReportService {
             String endDate,
             String granularity
     ) {
+        LocalDate parsedStart = parseDateParam(startDate);
+        LocalDate parsedEnd = parseDateParam(endDate);
+
+        if (parsedStart != null && parsedEnd != null && parsedStart.isAfter(parsedEnd)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Ngày bắt đầu (Từ ngày) phải nhỏ hơn hoặc bằng ngày kết thúc (Đến ngày)."
+            );
+        }
+
+        boolean isTopCustom = "Tùy chỉnh".equalsIgnoreCase(period != null ? period.trim() : "");
+        LocalDate filterStart = isTopCustom ? parsedStart : null;
+        LocalDate filterEnd = isTopCustom ? parsedEnd : null;
+
         // 1. KPI THỐNG KÊ TỔNG QUAN THỰC TẾ
-        KpiStats kpi = buildRealKpiStats();
+        KpiStats kpi = buildRealKpiStats(filterStart, filterEnd, categoryId);
 
         // 2. BIẾN ĐỘNG DOANH THU THỰC TẾ
         String gran = (granularity != null && !granularity.isBlank()) ? granularity.toLowerCase() : "week";
-        RevenueChartData revenueChart = buildRealRevenueChart(gran, startDate, endDate, categoryId);
+        RevenueChartData revenueChart = buildRealRevenueChart(gran, parsedStart, parsedEnd, filterStart, filterEnd, categoryId);
 
         // 3. CƠ CẤU HỌC VIÊN THEO DANH MỤC THỰC TẾ
         CategoryDistribution categoryDistribution = buildRealCategoryDistribution();
@@ -82,15 +102,48 @@ public class AdminReportServiceImpl implements AdminReportService {
                 .build();
     }
 
-    private KpiStats buildRealKpiStats() {
-        // Doanh thu thực tế thành công
-        BigDecimal actualRev = paymentRepo.sumAmountByStatus(PaymentStatus.Success);
-        BigDecimal totalRevenue = (actualRev != null) ? actualRev : BigDecimal.ZERO;
+    private LocalDate parseDateParam(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String clean = raw.trim();
+        try {
+            return LocalDate.parse(clean, DateTimeFormatter.ISO_LOCAL_DATE);
+        } catch (Exception ignored) {
+        }
+        try {
+            return LocalDate.parse(clean, VN_DATE_FMT);
+        } catch (Exception ignored) {
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Định dạng ngày không hợp lệ: " + clean);
+    }
 
-        // Số lượng giao dịch thực tế
-        long successT = paymentRepo.countByStatus(PaymentStatus.Success);
-        long pendingT = paymentRepo.countByStatus(PaymentStatus.Pending);
-        long failedT = paymentRepo.countByStatus(PaymentStatus.Failed);
+    private boolean matchesDateAndCategory(PaymentTransaction t, LocalDate start, LocalDate end, Integer categoryId) {
+        if (categoryId != null) {
+            if (t.getRegistration() == null || t.getRegistration().getCourse() == null) return false;
+            Category c = t.getRegistration().getCourse().getCategory();
+            if (c == null || !categoryId.equals(c.getCategoryId())) return false;
+        }
+        if (start != null || end != null) {
+            if (t.getCreatedAt() == null) return false;
+            LocalDate txDate = t.getCreatedAt().toLocalDate();
+            if (start != null && txDate.isBefore(start)) return false;
+            if (end != null && txDate.isAfter(end)) return false;
+        }
+        return true;
+    }
+
+    private KpiStats buildRealKpiStats(LocalDate filterStart, LocalDate filterEnd, Integer categoryId) {
+        List<PaymentTransaction> scopedTx = paymentRepo.findAll().stream()
+                .filter(t -> matchesDateAndCategory(t, filterStart, filterEnd, categoryId))
+                .toList();
+
+        BigDecimal totalRevenue = scopedTx.stream()
+                .filter(t -> t.getStatus() == PaymentStatus.Success && t.getAmount() != null)
+                .map(PaymentTransaction::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        long successT = scopedTx.stream().filter(t -> t.getStatus() == PaymentStatus.Success).count();
+        long pendingT = scopedTx.stream().filter(t -> t.getStatus() == PaymentStatus.Pending).count();
+        long failedT = scopedTx.stream().filter(t -> t.getStatus() == PaymentStatus.Failed).count();
         long totalT = successT + pendingT + failedT;
 
         // Người dùng thực tế
@@ -134,15 +187,17 @@ public class AdminReportServiceImpl implements AdminReportService {
                 .build();
     }
 
-    private RevenueChartData buildRealRevenueChart(String granularity, String startDate, String endDate, Integer categoryId) {
+    private RevenueChartData buildRealRevenueChart(
+            String granularity,
+            LocalDate parsedStart,
+            LocalDate parsedEnd,
+            LocalDate periodStart,
+            LocalDate periodEnd,
+            Integer categoryId
+    ) {
         List<PaymentTransaction> allTx = paymentRepo.findAll().stream()
                 .filter(t -> t.getStatus() == PaymentStatus.Success)
-                .filter(t -> {
-                    if (categoryId == null) return true;
-                    if (t.getRegistration() == null || t.getRegistration().getCourse() == null) return false;
-                    Category c = t.getRegistration().getCourse().getCategory();
-                    return c != null && categoryId.equals(c.getCategoryId());
-                })
+                .filter(t -> matchesDateAndCategory(t, periodStart, periodEnd, categoryId))
                 .toList();
 
         List<RevenueBarItem> bars = new ArrayList<>();
@@ -211,18 +266,81 @@ public class AdminReportServiceImpl implements AdminReportService {
                         .build());
             }
         } else if ("custom".equalsIgnoreCase(granularity)) {
-            String from = (startDate != null && !startDate.isBlank()) ? startDate : "01/10/2026";
-            String to = (endDate != null && !endDate.isBlank()) ? endDate : "25/10/2026";
-            badgeText = String.format("Khoảng thời gian: %s - %s (Chỉ tính giao dịch thành công)", from, to);
+            LocalDate today = LocalDate.now(VN_ZONE);
+            LocalDate from = parsedStart != null ? parsedStart : today.withDayOfMonth(1);
+            LocalDate to = parsedEnd != null ? parsedEnd : today;
+            if (from.isAfter(to)) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Ngày bắt đầu (Từ ngày) phải nhỏ hơn hoặc bằng ngày kết thúc (Đến ngày)."
+                );
+            }
 
-            // Phân chia khoảng thời gian thành 4 đợt
-            BigDecimal totalAmt = allTx.stream().map(PaymentTransaction::getAmount).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal part = totalAmt.divide(BigDecimal.valueOf(4), 2, RoundingMode.HALF_UP);
+            badgeText = String.format(
+                    "Khoảng thời gian: %s - %s (Chỉ tính giao dịch thành công)",
+                    from.format(VN_DATE_FMT),
+                    to.format(VN_DATE_FMT)
+            );
 
-            bars.add(new RevenueBarItem("Đợt 1", part.multiply(new BigDecimal("0.8")), formatShortCurrency(part.multiply(new BigDecimal("0.8"))), 40.0, false));
-            bars.add(new RevenueBarItem("Đợt 2", part.multiply(new BigDecimal("1.2")), formatShortCurrency(part.multiply(new BigDecimal("1.2"))), 60.0, false));
-            bars.add(new RevenueBarItem("Đợt 3", part.multiply(new BigDecimal("1.4")), formatShortCurrency(part.multiply(new BigDecimal("1.4"))), 75.0, false));
-            bars.add(new RevenueBarItem("Đợt 4", part.multiply(new BigDecimal("0.6")), formatShortCurrency(part.multiply(new BigDecimal("0.6"))), 35.0, true));
+            List<PaymentTransaction> rangeTx = allTx.stream()
+                    .filter(t -> t.getCreatedAt() != null && t.getAmount() != null)
+                    .filter(t -> {
+                        LocalDate d = t.getCreatedAt().toLocalDate();
+                        return !d.isBefore(from) && !d.isAfter(to);
+                    })
+                    .toList();
+
+            long totalDays = ChronoUnit.DAYS.between(from, to) + 1;
+            List<LocalDate[]> buckets = new ArrayList<>();
+            List<String> labels = new ArrayList<>();
+
+            if (totalDays <= 7) {
+                for (int d = 0; d < totalDays; d++) {
+                    LocalDate dayDate = from.plusDays(d);
+                    buckets.add(new LocalDate[]{dayDate, dayDate});
+                    labels.add(dayDate.format(VN_SHORT_DATE_FMT));
+                }
+            } else {
+                int numBuckets = 4;
+                long baseSpan = totalDays / numBuckets;
+                long remainder = totalDays % numBuckets;
+                LocalDate cursor = from;
+                for (int b = 0; b < numBuckets; b++) {
+                    long span = baseSpan + (b < remainder ? 1 : 0);
+                    LocalDate bEnd = cursor.plusDays(span - 1);
+                    if (bEnd.isAfter(to)) bEnd = to;
+                    buckets.add(new LocalDate[]{cursor, bEnd});
+                    labels.add(cursor.format(VN_SHORT_DATE_FMT) + "-" + bEnd.format(VN_SHORT_DATE_FMT));
+                    cursor = bEnd.plusDays(1);
+                }
+            }
+
+            List<BigDecimal> bucketSums = new ArrayList<>();
+            for (LocalDate[] range : buckets) {
+                BigDecimal sum = rangeTx.stream()
+                        .filter(t -> {
+                            LocalDate d = t.getCreatedAt().toLocalDate();
+                            return !d.isBefore(range[0]) && !d.isAfter(range[1]);
+                        })
+                        .map(PaymentTransaction::getAmount)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                bucketSums.add(sum);
+            }
+
+            BigDecimal maxVal = bucketSums.stream().max(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+            if (maxVal.compareTo(BigDecimal.ZERO) == 0) maxVal = new BigDecimal("10000000");
+
+            for (int i = 0; i < buckets.size(); i++) {
+                BigDecimal amt = bucketSums.get(i);
+                double pct = amt.divide(maxVal, 4, RoundingMode.HALF_UP).doubleValue() * 100.0;
+                bars.add(RevenueBarItem.builder()
+                        .label(labels.get(i))
+                        .amount(amt)
+                        .formattedAmount(formatShortCurrency(amt))
+                        .heightPercent(Math.max(6.0, pct))
+                        .isCurrentOrProjected(i == buckets.size() - 1)
+                        .build());
+            }
         } else {
             // Mặc định "week": 4 tuần trong tháng
             String[] weeks = {"Tuần 1", "Tuần 2", "Tuần 3", "Tuần 4"};
@@ -493,7 +611,7 @@ public class AdminReportServiceImpl implements AdminReportService {
         csv.append("BÁO CÁO VÀ THỐNG KÊ DOANH THU & HOẠT ĐỘNG TOÀN HỆ THỐNG EDUSMART\n");
         csv.append("Thời gian xuất: ").append(new Date()).append("\n\n");
 
-        KpiStats kpi = buildRealKpiStats();
+        KpiStats kpi = buildRealKpiStats(null, null, categoryId);
         csv.append("1. CHỈ SỐ KPI CHÍNH\n");
         csv.append("Tổng doanh thu tích lũy,").append(kpi.getTotalRevenue()).append(" VNĐ\n");
         csv.append("Tổng số giao dịch,").append(kpi.getTotalTransactions()).append(" (Thành công: ")

@@ -133,18 +133,25 @@ public class LessonContentController {
         }
 
         // Xử lý các file khác như PDF
-        Path folder = Paths.get(uploadDir).toAbsolutePath().normalize();
-        Path path = folder.resolve(fileName).normalize();
-
-        if (!Files.exists(path) || !Files.isRegularFile(path)) {
-            // Thử tìm trong uploads/pdfs
-            path = Paths.get("uploads/pdfs").toAbsolutePath().normalize().resolve(fileName).normalize();
-            if (!Files.exists(path) || !Files.isRegularFile(path)) {
-                path = Paths.get("back-end/uploads/pdfs").toAbsolutePath().normalize().resolve(fileName).normalize();
+        Path path = fileStorageService.loadPdfPath(fileName);
+        if (path == null || !Files.exists(path) || !Files.isRegularFile(path)) {
+            String cleanName = Paths.get(fileName).getFileName().toString();
+            List<Path> candidateFolders = List.of(
+                    Paths.get("uploads/pdfs", cleanName).toAbsolutePath().normalize(),
+                    Paths.get("back-end/uploads/pdfs", cleanName).toAbsolutePath().normalize(),
+                    Paths.get(uploadDir, cleanName).toAbsolutePath().normalize(),
+                    Paths.get("uploads/lesson-contents", cleanName).toAbsolutePath().normalize(),
+                    Paths.get("back-end/uploads/lesson-contents", cleanName).toAbsolutePath().normalize()
+            );
+            for (Path p : candidateFolders) {
+                if (Files.exists(p) && Files.isRegularFile(p)) {
+                    path = p;
+                    break;
+                }
             }
         }
 
-        if (!Files.exists(path) || !Files.isRegularFile(path)) {
+        if (path == null || !Files.exists(path) || !Files.isRegularFile(path)) {
             return ResponseEntity.notFound().build();
         }
 
@@ -157,7 +164,9 @@ public class LessonContentController {
 
         return ResponseEntity.ok()
                 .contentType(type)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + fileName + "\"")
+                .header("X-Frame-Options", "ALLOWALL")
+                .header("Cache-Control", "public, max-age=3600")
                 .body(resource);
     }
 }

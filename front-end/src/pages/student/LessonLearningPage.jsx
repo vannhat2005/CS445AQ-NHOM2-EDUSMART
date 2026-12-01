@@ -23,6 +23,7 @@ const normalizeCurriculum = (data) => {
       id: lesson.lessonId ?? lesson.id,
       title: lesson.title ?? lesson.lessonTitle ?? `Bài ${i + 1}`,
     })).filter((lesson) => lesson.id != null),
+    chapterQuiz: chapter.chapterQuiz || null,
   }));
 };
 const styles = {
@@ -68,7 +69,7 @@ export default function LessonLearningPage() {
         const status = err?.response?.status;
         setError(status === 401 ? "Vui lòng đăng nhập để học." : status === 403
           ? "Bạn chưa có quyền học khóa học này. Hãy kiểm tra trạng thái thanh toán."
-          : status === 404 ? "Không tìm thấy bài học trong khóa học đã xuất bản."
+          : status === 404 ? "Bài học không tồn tại hoặc hiện đang bị ẩn."
           : err?.response?.data?.message || err.message || "Không tải được bài học.");
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -108,19 +109,7 @@ export default function LessonLearningPage() {
     }
   }, [currentVideo?.contentData]);
   const pdfUrl = useMemo(() => {
-    const raw = safeUrl(currentPdf?.contentData);
-    if (!raw) return null;
-    const token = localStorage.getItem("accessToken");
-    if (!token) return raw;
-    try {
-      const u = new URL(raw);
-      if (!u.searchParams.has("token")) {
-        u.searchParams.set("token", token);
-      }
-      return u.href;
-    } catch {
-      return raw;
-    }
+    return safeUrl(currentPdf?.contentData);
   }, [currentPdf?.contentData]);
   const flatLessons = chapters.flatMap((c) => c.lessons);
   const currentIndex = flatLessons.findIndex((l) => String(l.id) === String(lessonId));
@@ -217,25 +206,197 @@ export default function LessonLearningPage() {
               {videos.length > 1 && <div><h3 className="mb-2 font-semibold">Video trong bài học</h3>{videos.map((v) => <button key={v.contentId} onClick={() => { setSelectedVideoId(v.contentId); setPlaying(false); }} className={cx("mb-2 block w-full rounded-lg p-3 text-left", currentVideo?.contentId === v.contentId ? "bg-blue-50 text-blue-800" : "bg-slate-50")}>▶ {v.title}</button>)}</div>}
             </div>}
             {tab === "pdf" && <div className="space-y-4">
-              {pdfs.length ? <><div className="flex flex-wrap gap-2">{pdfs.map((p) => <button key={p.contentId} onClick={() => setSelectedPdfId(p.contentId)} className={cx(styles.tab, currentPdf?.contentId === p.contentId ? "bg-blue-100 text-blue-800" : "bg-slate-100")}>📄 {p.title}</button>)}</div>
-                {pdfUrl ? <><div className="flex justify-end"><a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white">Mở / tải PDF</a></div><iframe title={currentPdf?.title || "Tài liệu PDF"} src={pdfUrl} className="h-[550px] w-full rounded-xl border border-slate-200" /></> : <p>Đường dẫn PDF không hợp lệ.</p>}</> : <p className="text-slate-500">Bài học chưa có tài liệu PDF.</p>}
+              {pdfs.length ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap gap-2">
+                      {pdfs.map((p) => (
+                        <button
+                          key={p.contentId}
+                          onClick={() => setSelectedPdfId(p.contentId)}
+                          className={cx(styles.tab, currentPdf?.contentId === p.contentId ? "bg-blue-100 text-blue-800" : "bg-slate-100 text-slate-700 hover:bg-slate-200")}
+                        >
+                          📄 {p.title}
+                        </button>
+                      ))}
+                    </div>
+                    {pdfUrl && (
+                      <a
+                        href={pdfUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">open_in_new</span>
+                        Mở / tải PDF
+                      </a>
+                    )}
+                  </div>
+                  {pdfUrl ? (
+                    <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-xs">
+                      <object
+                        data={pdfUrl}
+                        type="application/pdf"
+                        className="h-[650px] w-full"
+                      >
+                        <iframe
+                          title={currentPdf?.title || "Tài liệu PDF"}
+                          src={pdfUrl}
+                          className="h-[650px] w-full border-none"
+                        >
+                          <div className="flex flex-col items-center justify-center p-8 text-center text-slate-600">
+                            <p className="mb-3 text-sm">Trình duyệt không hỗ trợ xem trực tiếp tài liệu này trong khung xem.</p>
+                            <a
+                              href={pdfUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                            >
+                              Nhấn để mở hoặc tải file PDF
+                            </a>
+                          </div>
+                        </iframe>
+                      </object>
+                    </div>
+                  ) : (
+                    <p className="text-slate-500 text-sm">Đường dẫn PDF không hợp lệ.</p>
+                  )}
+                </>
+              ) : (
+                <p className="text-slate-500">Bài học chưa có tài liệu PDF.</p>
+              )}
             </div>}
-            {tab === "quiz" && <div className="space-y-3">{quizzes.length ? quizzes.map((q) => <div key={q.quizId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 hover:border-blue-300 transition-all bg-white shadow-2xs"><div><span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/60 mb-1">Trắc nghiệm</span><h3 className="font-bold text-slate-900">{q.title}</h3></div><button onClick={() => navigate(`/student/courses/${courseId}/lessons/${lessonId}/quiz/${q.quizId}`)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-sm hover:shadow transition-all cursor-pointer"><span className="material-symbols-outlined text-[18px]">play_arrow</span><span>Bắt đầu làm</span></button></div>) : <p className="text-slate-500">Bài học chưa có bài tập.</p>}</div>}
+            {tab === "quiz" && (() => {
+              const activeChapterQuiz = lesson?.chapterQuiz || activeChapter?.chapterQuiz;
+              return (
+                <div className="space-y-4">
+                  {quizzes.length > 0 && (
+                    <div className="space-y-3">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Trắc nghiệm bài học</h3>
+                      {quizzes.map((q) => {
+                        const isDone = Boolean(q.attempted);
+                        return (
+                          <div key={q.quizId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 hover:border-blue-300 transition-all bg-white shadow-2xs">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">Trắc nghiệm</span>
+                                {isDone && (
+                                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                    q.passed
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : "bg-slate-100 text-slate-700 border-slate-200"
+                                  }`}>
+                                    Đã hoàn thành{q.score != null ? ` • ${Number(q.score).toFixed(1)}đ` : ""}
+                                  </span>
+                                )}
+                              </div>
+                              <h3 className="font-bold text-slate-900">{q.title}</h3>
+                            </div>
+                            <button
+                              onClick={() => navigate(`/student/courses/${courseId}/lessons/${lessonId}/quiz/${q.quizId}`)}
+                              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-bold text-sm shadow-sm hover:shadow transition-all cursor-pointer ${
+                                isDone
+                                  ? "bg-slate-800 hover:bg-slate-900 text-white"
+                                  : "bg-blue-600 hover:bg-blue-700 text-white"
+                              }`}
+                            >
+                              <span className="material-symbols-outlined text-[18px]">{isDone ? "visibility" : "play_arrow"}</span>
+                              <span>{isDone ? "Xem kết quả" : "Bắt đầu làm"}</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Hiển thị bài kiểm tra cuối chương */}
+                  {activeChapterQuiz && (() => {
+                    const isChapterQuizDone = Boolean(activeChapterQuiz.attempted);
+                    return (
+                      <div className="rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50/80 to-white p-4 shadow-2xs">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300/80">
+                                <span className="material-symbols-outlined text-[14px]">assignment</span>
+                                Kiểm tra cuối chương
+                              </span>
+                              {isChapterQuizDone && (
+                                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                  activeChapterQuiz.passed
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : "bg-slate-100 text-slate-700 border-slate-200"
+                                }`}>
+                                  Đã hoàn thành{activeChapterQuiz.score != null ? ` • ${Number(activeChapterQuiz.score).toFixed(1)}đ` : ""}
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="font-bold text-slate-900 text-base">
+                              {activeChapterQuiz.title || "Bài kiểm tra cuối chương"}
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {isChapterQuizDone
+                                ? "Bạn đã hoàn thành bài kiểm tra này (mỗi bài chỉ được làm 1 lần)."
+                                : "Hoàn thành bài kiểm tra để đánh giá mức độ tiếp thu kiến thức của chương (tối đa 1 lần làm)."}
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => navigate(`/student/courses/${courseId}/quiz/${activeChapterQuiz.quizId}`)}
+                            className={`inline-flex items-center gap-1.5 px-4.5 py-2.5 rounded-xl font-bold text-sm shadow-sm hover:shadow transition-all cursor-pointer ${
+                              isChapterQuizDone
+                                ? "bg-slate-800 hover:bg-slate-900 text-white"
+                                : "bg-amber-600 hover:bg-amber-700 text-white"
+                            }`}
+                          >
+                            <span className="material-symbols-outlined text-[18px]">{isChapterQuizDone ? "visibility" : "quiz"}</span>
+                            <span>{isChapterQuizDone ? "Xem kết quả" : "Làm bài kiểm tra"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {!quizzes.length && !activeChapterQuiz && (
+                    <p className="text-slate-500">Bài học và chương này chưa có bài tập.</p>
+                  )}
+                </div>
+              );
+            })()}
             {tab === "notes" && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Chức năng lưu ghi chú cần bổ sung API Backend. Hiện chưa hỗ trợ lưu ghi chú vào Database.</p>}
           </div>
         </section>
-        <aside className="min-w-0 lg:sticky lg:top-6 lg:col-span-4">
+        <aside className="min-w-0 lg:sticky lg:top-24 lg:col-span-4">
           <div className={cx(styles.card, "overflow-hidden")}>
             <div className="grid grid-cols-2 gap-1 bg-slate-100 p-2">
               <button onClick={() => setSidebarTab("syllabus")} className={cx(styles.tab, sidebarTab === "syllabus" ? "bg-white text-blue-700 shadow" : "text-slate-600")}>☷ Bài học</button>
               <button onClick={() => setSidebarTab("ai")} className={cx(styles.tab, sidebarTab === "ai" ? "bg-white text-blue-700 shadow" : "text-slate-600")}>✦ Hỏi đáp AI</button>
             </div>
-            {sidebarTab === "syllabus" ? <div className="max-h-[720px] space-y-3 overflow-y-auto p-4">
+            {sidebarTab === "syllabus" ? <div className="max-h-[480px] space-y-3 overflow-y-auto overscroll-contain p-4">
               <div className="rounded-xl bg-slate-50 p-4"><div className="flex justify-between text-sm font-semibold"><span>Danh sách bài học</span><span>{flatLessons.length} bài</span></div><p className="mt-2 text-xs text-slate-500">Tiến độ hoàn thành cần API Backend riêng.</p></div>
               {curriculumError && <p className="text-sm text-amber-700">{curriculumError}</p>}
               {chapters.length ? chapters.map((chapter) => <div key={chapter.id} className="overflow-hidden rounded-xl border border-slate-200">
                 <button className="flex w-full items-center justify-between gap-2 bg-slate-50 p-3 text-left text-sm font-bold hover:bg-slate-100" onClick={() => setExpandedChapter(shownChapter === chapter.id ? "closed" : chapter.id)}><span>{chapter.title}</span><span>{shownChapter === chapter.id ? "⌃" : "⌄"}</span></button>
-                {shownChapter === chapter.id && <div className="space-y-1 p-2">{chapter.lessons.map((item) => <button key={item.id} onClick={() => goToLesson(item.id)} className={cx("block w-full rounded-lg px-3 py-2 text-left text-sm", String(item.id) === String(lessonId) ? "bg-blue-100 font-bold text-blue-800" : "text-slate-700 hover:bg-slate-50")}>{String(item.id) === String(lessonId) ? "▶ " : "○ "}{item.title}</button>)}</div>}
+                {shownChapter === chapter.id && <div className="space-y-1 p-2">
+                  {chapter.lessons.map((item) => <button key={item.id} onClick={() => goToLesson(item.id)} className={cx("block w-full rounded-lg px-3 py-2 text-left text-sm", String(item.id) === String(lessonId) ? "bg-blue-100 font-bold text-blue-800" : "text-slate-700 hover:bg-slate-50")}>{String(item.id) === String(lessonId) ? "▶ " : "○ "}{item.title}</button>)}
+                  {chapter.chapterQuiz && (
+                    <button
+                      onClick={() => navigate(`/student/courses/${courseId}/quiz/${chapter.chapterQuiz.quizId}`)}
+                      className="mt-2 flex w-full items-center justify-between gap-2 rounded-xl bg-amber-50 hover:bg-amber-100 p-2.5 text-left text-xs font-bold text-amber-900 border border-amber-200 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="material-symbols-outlined text-amber-700 text-[16px] shrink-0">assignment</span>
+                        <span className="truncate">{chapter.chapterQuiz.title}</span>
+                      </div>
+                      <span className={`shrink-0 text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                        chapter.chapterQuiz.attempted
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-200/80 text-amber-900"
+                      }`}>
+                        {chapter.chapterQuiz.attempted ? "Xem kết quả" : "Cuối chương"}
+                      </span>
+                    </button>
+                  )}
+                </div>}
               </div>) : !curriculumError && <p className="text-sm text-slate-500">Không có dữ liệu chương/bài học từ API.</p>}
               <div className="rounded-xl border border-slate-200 p-3"><h3 className="mb-2 text-sm font-bold">Nội dung bài đang xem</h3>{contents.map((item) => <button key={item.contentId} onClick={() => { if (isVideo(item)) { setSelectedVideoId(item.contentId); setTab("overview"); } else if (isPdf(item)) { setSelectedPdfId(item.contentId); setTab("pdf"); } else setTab("overview"); }} className="block w-full rounded-lg px-2 py-2 text-left text-xs text-slate-700 hover:bg-blue-50">{isVideo(item) ? "▶" : isPdf(item) ? "📄" : "▤"} {item.title}</button>)}</div>
             </div> : (
@@ -243,6 +404,8 @@ export default function LessonLearningPage() {
                 lessonId={lessonId}
                 courseId={courseId}
                 lessonTitle={lesson?.lessonTitle}
+                chapterTitle={lesson?.chapterTitle}
+                courseTitle={lesson?.courseTitle}
               />
             )}
           </div>

@@ -94,6 +94,7 @@ const ManageLessonContent = () => {
 
   // File PDF sử dụng để tạo trắc nghiệm bằng AI
   const [quizPdfFile, setQuizPdfFile] = useState(null);
+  const [aiQuizError, setAiQuizError] = useState('');
 
   // ==================================================
   // 1. QUẢN LÝ NỘI DUNG BÀI HỌC
@@ -381,6 +382,7 @@ const ManageLessonContent = () => {
     });
 
     setQuizPdfFile(null);
+    setAiQuizError('');
 
     // Mở modal tương ứng với phương thức được chọn
     if (method === 'MANUAL') {
@@ -401,6 +403,7 @@ const ManageLessonContent = () => {
     if (quizActionLock.current) return;
     setShowAIQuizModal(false);
     setQuizPdfFile(null);
+    setAiQuizError('');
   };
 
   // ==================================================
@@ -618,6 +621,7 @@ const ManageLessonContent = () => {
 
     quizActionLock.current = true;
     setQuizSaving(true);
+    setAiQuizError('');
 
     try {
       const response = await generateQuizWithAI(instructorId, payload);
@@ -630,10 +634,13 @@ const ManageLessonContent = () => {
       setQuiz(createdQuiz);
       setShowAIQuizModal(false);
       setQuizPdfFile(null);
+      setAiQuizError('');
       toast.success(response.message || `AI đã tạo ${createdQuiz.questions.length} câu hỏi.`);
       navigateToQuizEditor(createdQuiz);
     } catch (error) {
-      toast.error(getErrorMessage(error));
+      const msg = getErrorMessage(error);
+      setAiQuizError(msg);
+      toast.error(msg);
       await fetchLessonQuiz();
     } finally {
       setQuizSaving(false);
@@ -1616,6 +1623,18 @@ const ManageLessonContent = () => {
             >
               <div className="p-6 flex flex-col gap-4 overflow-y-auto">
 
+                {aiQuizError && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800 flex items-start gap-2.5">
+                    <span className="material-symbols-outlined text-[20px] text-red-600 shrink-0 mt-0.5">
+                      error_outline
+                    </span>
+                    <div className="min-w-0">
+                      <p className="font-bold text-red-900">Thông báo lỗi từ hệ thống AI</p>
+                      <p className="text-xs mt-0.5 leading-relaxed break-words">{aiQuizError}</p>
+                    </div>
+                  </div>
+                )}
+
                 {/* Tên bài trắc nghiệm */}
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-semibold text-gray-700">
@@ -1743,12 +1762,12 @@ const ManageLessonContent = () => {
                 <button
                   type="submit"
                   disabled={isQuizBusy || !!quizError}
-                  className="px-5 py-2 rounded-lg bg-[#1e40af] hover:bg-[#00288e] text-white text-sm font-semibold inline-flex items-center gap-2"
+                  className="px-5 py-2 rounded-lg bg-[#1e40af] hover:bg-[#00288e] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold inline-flex items-center gap-2"
                 >
                   <span className="material-symbols-outlined text-[18px]">
                     auto_awesome
                   </span>
-                  Tạo câu hỏi bằng AI
+                  {quizSaving ? 'AI đang xử lý tài liệu...' : 'Tạo câu hỏi bằng AI'}
                 </button>
               </div>
             </form>

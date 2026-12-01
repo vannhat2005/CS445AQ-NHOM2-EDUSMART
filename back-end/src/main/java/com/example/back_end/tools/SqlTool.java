@@ -1,14 +1,22 @@
 package com.example.back_end.tools;
 
 import com.example.back_end.entity.Answer;
+import com.example.back_end.entity.Chapter;
+import com.example.back_end.entity.Course;
 import com.example.back_end.entity.Lesson;
 import com.example.back_end.entity.LessonContent;
 import com.example.back_end.entity.Question;
 import com.example.back_end.enumType.ContentType;
+import com.example.back_end.enumType.CourseStatus;
+import com.example.back_end.enumType.GeneralStatus;
 import com.example.back_end.repository.AnswerRepository;
+import com.example.back_end.repository.ChapterRepository;
+import com.example.back_end.repository.CourseRepository;
 import com.example.back_end.repository.LessonContentRepository;
 import com.example.back_end.repository.LessonRepository;
 import com.example.back_end.repository.QuestionRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -18,8 +26,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 @Slf4j
@@ -27,10 +38,13 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class SqlTool {
 
+    private final CourseRepository courseRepository;
+    private final ChapterRepository chapterRepository;
     private final LessonRepository lessonRepository;
     private final LessonContentRepository lessonContentRepository;
     private final QuestionRepository questionRepository;
     private final AnswerRepository answerRepository;
+    private final ObjectMapper objectMapper;
 
     @Data
     @Builder
@@ -69,23 +83,25 @@ public class SqlTool {
         private Boolean isCorrect;
     }
 
+    @Transactional(readOnly = true)
     public Optional<LessonMetadata> getLessonMetadata(Integer lessonId) {
         if (lessonId == null) return Optional.empty();
         try {
             return lessonRepository.findById(lessonId).map(lesson -> {
-                String chapterTitle = null;
-                Integer chapterId = null;
-                Integer courseId = null;
-                String courseTitle = null;
-
-                if (lesson.getChapter() != null) {
-                    chapterId = lesson.getChapter().getChapterId();
-                    chapterTitle = lesson.getChapter().getTitle();
-                    if (lesson.getChapter().getCourse() != null) {
-                        courseId = lesson.getChapter().getCourse().getCourseId();
-                        courseTitle = lesson.getChapter().getCourse().getTitle();
-                    }
+                Chapter chapter = lesson.getChapter();
+                Course course = chapter != null ? chapter.getCourse() : null;
+                boolean hidden = lesson.getStatus() != GeneralStatus.Active
+                        || chapter == null || chapter.getStatus() != GeneralStatus.Active
+                        || course == null || course.getStatus() != CourseStatus.Published
+                        || (course.getCategory() != null && Boolean.FALSE.equals(course.getCategory().getStatus()));
+                if (hidden) {
+                    return null;
                 }
+
+                String chapterTitle = chapter.getTitle();
+                Integer chapterId = chapter.getChapterId();
+                Integer courseId = course.getCourseId();
+                String courseTitle = course.getTitle();
 
                 return LessonMetadata.builder()
                         .lessonId(lesson.getLessonId())
@@ -102,17 +118,136 @@ public class SqlTool {
         }
     }
 
+    /**
+     * Lấy thông tin tổng quan an toàn về khóa học và lộ trình các chương/bài học đang mở (Active) để AI đọc.
+     * Che hoàn toàn mọi mã ID, email, username, mật khẩu, đường dẫn nội bộ và các chương/bài học đang bị ẩn (Inactive).
+     */
+    @Transactional(readOnly = true)
+    public String getSafeCourseOverview(Integer courseId) {
+        if (courseId == null) {
+            return "Chưa xác định thông tin khóa học.";
+        }
+        try {
+            Optional<Course> optCourse = courseRepository.findById(courseId);
+            if (optCourse.isEmpty() || optCourse.get().getStatus() == CourseStatus.Hidden) {
+                return "Thông tin khóa học hiện chưa khả dụng.";
+            }
+
+            Course course = optCourse.get();
+            StringBuilder sb = new StringBuilder();
+
+            if (course.getTitle() != null && !course.getTitle().isBlank()) {
+                sb.append("Tên khóa học: ").append(course.getTitle().trim()).append("\n");
+            }
+
+            // Chỉ lấy họ tên giảng viên, che hoàn toàn ID, email, username, passwordHash, role
+            String instructorName = null;
+            if (course.getInstructor() != null && course.getInstructor().getFullName() != null
+                    && !course.getInstructor().getFullName().isBlank()) {
+                instructorName = course.getInstructor().getFullName().trim();
+            }
+            sb.append("Giảng viên phụ trách: ")
+                    .append(instructorName != null ? instructorName : "Đang cập nhật")
+                    .append("\n");
+
+            if (course.getCategory() != null
+                    && !Boolean.FALSE.equals(course.getCategory().getStatus())
+                    && course.getCategory().getName() != null
+                    && !course.getCategory().getName().isBlank()) {
+                sb.append("Danh mục: ").append(course.getCategory().getName().trim()).append("\n");
+            }
+
+            if (course.getPrice() != null) {
+                if (course.getPrice().compareTo(BigDecimal.ZERO) <= 0) {
+                    sb.append("Học phí: Miễn phí\n");
+                } else {
+                    NumberFormat vnFormat = NumberFormat.getNumberInstance(Locale.of("vi", "VN"));
+                    sb.append("Học phí: ").append(vnFormat.format(course.getPrice())).append(" đồng\n");
+                }
+            }
+
+            if (course.getDescription() != null && !course.getDescription().isBlank()) {
+                String desc = course.getDescription().trim();
+                if (desc.length() > 1000) {
+                    desc = desc.substring(0, 1000) + "...";
+                }
+                sb.append("Mô tả khóa học: ").append(desc).append("\n");
+            }
+
+            String outcomes = formatLearningOutcomes(course.getLearningOutcomes());
+            if (!outcomes.isBlank()) {
+                sb.append("Mục tiêu đầu ra khóa học: ").append(outcomes).append("\n");
+            }
+
+            // Chỉ liệt kê các chương và bài học đang Active, che toàn bộ chapterId/lessonId và mục Inactive
+            List<Chapter> chapters = chapterRepository.findByCourse_CourseIdOrderByOrderNumAscChapterIdAsc(courseId);
+            List<Chapter> activeChapters = chapters.stream()
+                    .filter(ch -> ch.getStatus() == GeneralStatus.Active)
+                    .toList();
+
+            if (!activeChapters.isEmpty()) {
+                sb.append("Các chương học công khai của khóa học (tổng cộng ")
+                        .append(activeChapters.size())
+                        .append(" chương):\n");
+                int chIndex = 1;
+                for (Chapter ch : activeChapters) {
+                    sb.append("Chương ").append(chIndex).append(": ")
+                            .append(ch.getTitle() != null ? ch.getTitle().trim() : "Chưa đặt tên");
+                    if (ch.getDescription() != null && !ch.getDescription().isBlank()) {
+                        String chDesc = ch.getDescription().trim();
+                        if (chDesc.length() > 250) {
+                            chDesc = chDesc.substring(0, 250) + "...";
+                        }
+                        sb.append(" (Mô tả: ").append(chDesc).append(")");
+                    }
+
+                    List<Lesson> activeLessons = lessonRepository
+                            .findByChapter_ChapterIdOrderByOrderNumAscLessonIdAsc(ch.getChapterId())
+                            .stream()
+                            .filter(l -> l.getStatus() == GeneralStatus.Active)
+                            .toList();
+                    if (!activeLessons.isEmpty()) {
+                        List<String> lessonTitles = activeLessons.stream()
+                                .map(l -> l.getTitle() != null ? l.getTitle().trim() : "Bài học")
+                                .toList();
+                        sb.append(" | Gồm các bài học: ").append(String.join(", ", lessonTitles));
+                    }
+                    sb.append("\n");
+                    chIndex++;
+                }
+            }
+
+            return sb.toString().trim();
+        } catch (Exception e) {
+            log.warn("Lỗi lấy thông tin tổng quan an toàn cho khóa học {}: {}", courseId, e.getMessage());
+            return "Thông tin khóa học hiện chưa khả dụng.";
+        }
+    }
+
+    private String formatLearningOutcomes(String rawOutcomes) {
+        if (rawOutcomes == null || rawOutcomes.isBlank()) return "";
+        String trimmed = rawOutcomes.trim();
+        if (trimmed.startsWith("[")) {
+            try {
+                JsonNode arr = objectMapper.readTree(trimmed);
+                if (arr.isArray()) {
+                    List<String> items = new ArrayList<>();
+                    for (JsonNode n : arr) {
+                        String txt = n.asText("").trim();
+                        if (!txt.isEmpty()) items.add(txt);
+                    }
+                    return String.join("; ", items);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return trimmed;
+    }
+
     public List<LessonContent> getLessonPdfFiles(Integer lessonId) {
         if (lessonId == null) return List.of();
         try {
-            List<LessonContent> contents = lessonContentRepository.findByLesson_LessonIdOrderByOrderNumAscContentIdAsc(lessonId);
-            List<LessonContent> pdfs = new ArrayList<>();
-            for (LessonContent lc : contents) {
-                if (lc.getContentType() == ContentType.PDF) {
-                    pdfs.add(lc);
-                }
-            }
-            return pdfs;
+            return lessonContentRepository.findPdfsByLessonId(lessonId);
         } catch (Exception e) {
             log.warn("Lỗi truy vấn file PDF của bài học {}: {}", lessonId, e.getMessage());
             return List.of();
@@ -124,7 +259,7 @@ public class SqlTool {
             List<LessonContent> all = lessonContentRepository.findAll();
             List<LessonContent> pdfs = new ArrayList<>();
             for (LessonContent lc : all) {
-                if (lc.getContentType() == ContentType.PDF) {
+                if (isVisibleActivePdf(lc)) {
                     pdfs.add(lc);
                 }
             }
@@ -133,6 +268,21 @@ public class SqlTool {
             log.warn("Lỗi truy vấn tất cả PDF contents: {}", e.getMessage());
             return List.of();
         }
+    }
+
+    private boolean isVisibleActivePdf(LessonContent lc) {
+        if (lc == null || lc.getContentType() != ContentType.PDF || lc.getStatus() != GeneralStatus.Active) {
+            return false;
+        }
+        Lesson lesson = lc.getLesson();
+        Chapter chapter = lesson != null ? lesson.getChapter() : null;
+        Course course = chapter != null ? chapter.getCourse() : null;
+        boolean categoryHidden = course != null && course.getCategory() != null
+                && Boolean.FALSE.equals(course.getCategory().getStatus());
+        return lesson != null && lesson.getStatus() == GeneralStatus.Active
+                && chapter != null && chapter.getStatus() == GeneralStatus.Active
+                && course != null && course.getStatus() == CourseStatus.Published
+                && !categoryHidden;
     }
 
     public Optional<QuizQuestionMetadata> getQuizQuestionContext(Integer questionId) {

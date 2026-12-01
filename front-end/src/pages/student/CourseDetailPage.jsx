@@ -897,6 +897,57 @@ export default function CourseDetailPage({
                               Chương chưa có bài học.
                             </p>
                           )}
+
+                          {/* Bài kiểm tra cuối chương (nếu có) */}
+                          {chapter.chapterQuiz && (
+                            <button
+                              type="button"
+                              className="w-full text-left flex justify-between items-center gap-3 p-3 rounded-xl bg-amber-50/70 hover:bg-amber-100/70 border border-amber-200/80 transition-colors mt-1"
+                              onClick={() => {
+                                if (isEnrolled) {
+                                  navigate(`/student/courses/${courseId}/quiz/${chapter.chapterQuiz.quizId}`);
+                                } else {
+                                  setActionMessage("Vui lòng đăng ký khóa học để làm bài kiểm tra.");
+                                }
+                              }}
+                            >
+                              <div className="flex gap-3 items-center">
+                                <Icon className="text-amber-600 text-xl">
+                                  assignment
+                                </Icon>
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-200/80 text-amber-900 px-1.5 py-0.5 rounded">
+                                      Cuối chương
+                                    </span>
+                                    <span className="text-sm font-bold text-slate-900">
+                                      {chapter.chapterQuiz.title}
+                                    </span>
+                                    {isEnrolled && chapter.chapterQuiz.attempted && (
+                                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                        chapter.chapterQuiz.passed
+                                          ? "bg-emerald-100 text-emerald-800"
+                                          : "bg-slate-200 text-slate-700"
+                                      }`}>
+                                        Đã hoàn thành{chapter.chapterQuiz.score != null ? ` • ${Number(chapter.chapterQuiz.score).toFixed(1)}đ` : ""}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              {isEnrolled ? (
+                                <span className={`shrink-0 text-xs font-bold ${
+                                  chapter.chapterQuiz.attempted ? "text-slate-700" : "text-amber-800"
+                                }`}>
+                                  {chapter.chapterQuiz.attempted ? "Xem kết quả" : "Làm bài"}
+                                </span>
+                              ) : (
+                                <Icon className="text-slate-400 text-lg">
+                                  lock
+                                </Icon>
+                              )}
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>

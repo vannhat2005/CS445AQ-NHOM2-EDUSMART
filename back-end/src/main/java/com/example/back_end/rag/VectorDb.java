@@ -87,12 +87,36 @@ public class VectorDb {
     }
 
     public static boolean isGarbageChunk(String text) {
-        if (text == null || text.isBlank() || text.length() < 10) return true;
-        if (text.contains("\uFFFD")) return true;
-        if (text.contains("NNOO") || text.contains("XU`tX") || text.contains("PQQQ") || text.contains("SSTTT")) return true;
-        long letterCount = text.chars().filter(c -> Character.isLetterOrDigit(c) || Character.isWhitespace(c)).count();
-        double ratio = (double) letterCount / text.length();
-        return ratio < 0.60;
+        return PdfLoader.isGarbageText(text);
+    }
+
+    public boolean hasIndexedSourceFile(Integer courseId, String fileName) {
+        if (fileName == null || fileName.isBlank()) return false;
+        String cleanName = fileName.contains("/") ? fileName.substring(fileName.lastIndexOf('/') + 1) : fileName;
+
+        for (PdfLoader.ChunkItem item : inMemoryStore) {
+            if ((courseId == null || courseId.equals(item.getCourseId()))
+                    && cleanName.equals(item.getSourceFile())
+                    && !isGarbageChunk(item.getText())) {
+                return true;
+            }
+        }
+
+        if (collection != null) {
+            try {
+                Bson filter = courseId != null
+                        ? Filters.and(Filters.eq("course_id", courseId), Filters.eq("source_file", cleanName))
+                        : Filters.eq("source_file", cleanName);
+                for (Document doc : collection.find(filter).limit(3)) {
+                    if (!isGarbageChunk(doc.getString("text"))) {
+                        return true;
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Lỗi kiểm tra chunk tồn tại cho '{}': {}", cleanName, e.getMessage());
+            }
+        }
+        return false;
     }
 
     public int upsertChunks(List<PdfLoader.ChunkItem> chunks) {
@@ -200,14 +224,30 @@ public class VectorDb {
             }
         }
 
-        if (candidates.isEmpty() && !inMemoryStore.isEmpty()) {
+        if (candidates.isEmpty() && courseId == null && lessonId == null && !inMemoryStore.isEmpty()) {
             candidates.addAll(inMemoryStore);
         }
 
+        String[] queryTokens = query.toLowerCase().split("[^\\p{L}\\p{N}]+");
         List<PdfLoader.ChunkItem> scored = new ArrayList<>();
         for (PdfLoader.ChunkItem c : candidates) {
             if (c.getEmbedding() == null) continue;
-            double score = Embeddings.cosineSimilarity(queryEmbedding, c.getEmbedding());
+            double cosine = Embeddings.cosineSimilarity(queryEmbedding, c.getEmbedding());
+            double keywordBonus = 0.0;
+            String chunkLower = c.getText() != null ? c.getText().toLowerCase() : "";
+            int matchedTerms = 0;
+            int totalTerms = 0;
+            for (String token : queryTokens) {
+                if (token.length() < 2) continue;
+                totalTerms++;
+                if (chunkLower.contains(token)) {
+                    matchedTerms++;
+                }
+            }
+            if (totalTerms > 0) {
+                keywordBonus = 0.25 * ((double) matchedTerms / totalTerms);
+            }
+            double score = cosine + keywordBonus;
             c.setScore(Math.round(score * 10000.0) / 10000.0);
             scored.add(c);
         }

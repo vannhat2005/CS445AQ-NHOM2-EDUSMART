@@ -133,16 +133,19 @@ public class Embeddings {
             MessageDigest md5 = MessageDigest.getInstance("MD5");
             MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
 
-            String[] words = text.toLowerCase().split("\\s+");
-            for (String word : words) {
-                if (word.isBlank()) continue;
-                byte[] hash = md5.digest(word.getBytes(StandardCharsets.UTF_8));
-                int idx = Math.abs(java.nio.ByteBuffer.wrap(hash).getInt()) % dimension;
-                vec[idx] += 1.0;
+            String[] rawWords = text.toLowerCase().split("[^\\p{L}\\p{N}]+");
+            List<String> words = new ArrayList<>();
+            for (String w : rawWords) {
+                if (!w.isBlank()) {
+                    words.add(w);
+                    byte[] hash = md5.digest(w.getBytes(StandardCharsets.UTF_8));
+                    int idx = Math.abs(java.nio.ByteBuffer.wrap(hash).getInt()) % dimension;
+                    vec[idx] += 1.0;
+                }
             }
 
-            for (int i = 0; i < words.length - 1; i++) {
-                String bigram = words[i] + "_" + words[i + 1];
+            for (int i = 0; i < words.size() - 1; i++) {
+                String bigram = words.get(i) + "_" + words.get(i + 1);
                 byte[] hash = sha256.digest(bigram.getBytes(StandardCharsets.UTF_8));
                 int idx = Math.abs(java.nio.ByteBuffer.wrap(hash).getInt()) % dimension;
                 vec[idx] += 1.5;

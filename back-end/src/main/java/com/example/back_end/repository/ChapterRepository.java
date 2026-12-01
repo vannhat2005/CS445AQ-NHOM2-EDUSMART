@@ -29,6 +29,9 @@ public interface ChapterRepository
     // Sắp xếp theo orderNum, nếu trùng thì theo chapterId
     List<Chapter> findByCourse_CourseIdOrderByOrderNumAscChapterIdAsc(Integer courseId);
 
+    // Lấy danh sách chương đang Active theo khóa học, sắp xếp theo orderNum, chapterId
+    List<Chapter> findByCourse_CourseIdAndStatusOrderByOrderNumAscChapterIdAsc(Integer courseId, GeneralStatus status);
+
     // Lấy chương có thứ tự lớn nhất trong khóa học
     Optional<Chapter> findFirstByCourse_CourseIdOrderByOrderNumDescChapterIdDesc(Integer courseId);
 

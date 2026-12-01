@@ -54,7 +54,7 @@ public class MyCourseController {
             @RequestParam(defaultValue = "1")
             int pageNo,
 
-            @RequestParam(defaultValue = "6")
+            @RequestParam(defaultValue = "8")
             int pageSize,
 
             @RequestParam(defaultValue = "ALL")

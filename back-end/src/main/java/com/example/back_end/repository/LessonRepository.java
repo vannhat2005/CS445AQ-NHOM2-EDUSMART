@@ -41,6 +41,9 @@ public interface LessonRepository
     // Lấy danh sách bài học theo thứ tự tăng dần, dùng cho GET và di chuyển bài học
     List<Lesson> findByChapter_ChapterIdOrderByOrderNumAscLessonIdAsc(Integer chapterId);
 
+    // Lấy danh sách bài học theo trạng thái, sắp xếp theo orderNum, lessonId
+    List<Lesson> findByChapter_ChapterIdAndStatusOrderByOrderNumAscLessonIdAsc(Integer chapterId, GeneralStatus status);
+
     // Lấy bài học có thứ tự lớn nhất để xác định orderNum cho bài học mới
     Optional<Lesson> findFirstByChapter_ChapterIdOrderByOrderNumDescLessonIdDesc(Integer chapterId);
 
@@ -55,9 +58,13 @@ public interface LessonRepository
         FROM Lesson l
         JOIN FETCH l.chapter ch
         JOIN FETCH ch.course c
+        LEFT JOIN c.category cat
         WHERE l.lessonId = :lessonId
           AND c.courseId = :courseId
           AND c.status = :courseStatus
+          AND (cat IS NULL OR cat.status = TRUE)
+          AND ch.status = com.example.back_end.enumType.GeneralStatus.Active
+          AND l.status = com.example.back_end.enumType.GeneralStatus.Active
     """)
     Optional<Lesson> findLessonForStudent(
             @Param("courseId") Integer courseId,

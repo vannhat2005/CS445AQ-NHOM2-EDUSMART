@@ -1028,20 +1028,44 @@ export default function CheckoutPage({ courseId, course, onBack, onPaid }) {
                           size={190}
                           level="M"
                           marginSize={1}
-                          className="w-full h-full"
+                          className={`w-full h-full transition-opacity ${remaining <= 0 ? "opacity-20 blur-[1px]" : ""}`}
                         />
                         {/* Logo trung tâm bên trong QR Code */}
-                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                          <div
-                            className={`w-9 h-9 rounded-lg text-white flex items-center justify-center font-black text-[9px] shadow-sm border-2 border-white ${
-                              method === "MoMo"
-                                ? "bg-[#A50064]"
-                                : "bg-[#0068FF]"
-                            }`}
-                          >
-                            <span>{method === "MoMo" ? "momo" : "ZP"}</span>
+                        {remaining > 0 && (
+                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                            <div
+                              className={`w-9 h-9 rounded-lg text-white flex items-center justify-center font-black text-[9px] shadow-sm border-2 border-white ${
+                                method === "MoMo"
+                                  ? "bg-[#A50064]"
+                                  : "bg-[#0068FF]"
+                              }`}
+                            >
+                              <span>{method === "MoMo" ? "momo" : "ZP"}</span>
+                            </div>
                           </div>
-                        </div>
+                        )}
+                        {/* Lớp phủ khi mã thanh toán hết hạn */}
+                        {remaining <= 0 && (
+                          <div className="absolute inset-0 z-10 bg-white/90 backdrop-blur-[2px] flex flex-col items-center justify-center p-3 text-center rounded-xl animate-fade-in">
+                            <div className="w-11 h-11 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mb-1.5 shadow-xs">
+                              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                              </svg>
+                            </div>
+                            <span className="text-xs font-bold text-rose-700">Mã thanh toán đã hết hạn</span>
+                            <span className="text-[11px] text-slate-500 mt-0.5 mb-2.5">Vui lòng lấy mã mới để tiếp tục</span>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectMethod(method)}
+                              className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer inline-flex items-center gap-1.5"
+                            >
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                              </svg>
+                              <span>Lấy mã mới</span>
+                            </button>
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
@@ -1106,57 +1130,104 @@ export default function CheckoutPage({ courseId, course, onBack, onPaid }) {
                   </div>
                 )}
 
+                {/* THÔNG BÁO MÃ THANH TOÁN HẾT HẠN */}
+                {remaining <= 0 && (
+                  <div className="mt-4 w-full max-w-sm rounded-xl border border-rose-300 bg-rose-50 p-3.5 text-xs text-rose-900 flex items-start gap-3 shadow-xs text-left animate-fade-in">
+                    <div className="w-8 h-8 rounded-lg bg-rose-200/80 text-rose-700 flex items-center justify-center shrink-0">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                      </svg>
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-bold text-sm text-rose-800">Mã thanh toán đã hết hạn!</p>
+                      <p className="text-[11px] text-rose-700 mt-0.5 leading-relaxed">
+                        Thời hạn quét mã 15 phút đã kết thúc. Vui lòng bấm lấy mã mới để tiếp tục thanh toán an toàn.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectMethod(method)}
+                        className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs transition-colors cursor-pointer"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        <span>Tạo lại mã thanh toán</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* 3. TRẠNG THÁI GIAO DỊCH & NÚT XÁC NHẬN */}
                 <div className="w-full mt-6 pt-5 border-t border-slate-200/80 flex flex-col sm:flex-row items-center gap-4 justify-center">
                   {/* Countdown Timer */}
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-mono font-bold">
-                    <svg
-                      className="w-3.5 h-3.5 animate-pulse"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                      ></path>
-                    </svg>
-                    <span>Còn {mins}</span>
-                  </div>
+                  {remaining <= 0 ? (
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-100 border border-rose-300 text-rose-800 text-xs font-bold">
+                      <span className="w-2 h-2 rounded-full bg-rose-600"></span>
+                      <span>Mã đã hết hạn</span>
+                    </div>
+                  ) : (
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-mono font-bold">
+                      <svg
+                        className="w-3.5 h-3.5 animate-pulse"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="2"
+                          d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                        ></path>
+                      </svg>
+                      <span>Còn {mins}</span>
+                    </div>
+                  )}
 
                   {/* Nút bấm "Xác nhận thanh toán" */}
-                  <button
-                    type="button"
-                    onClick={handleConfirmPayment}
-                    disabled={confirming}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-md shadow-blue-500/25 transition-all cursor-pointer"
-                  >
-                    {confirming ? (
-                      <>
-                        <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                        <span>Đang xác nhận...</span>
-                      </>
-                    ) : (
-                      <>
-                        <svg
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="2.5"
-                            d="M5 13l4 4L19 7"
-                          ></path>
-                        </svg>
-                        <span>Xác nhận thanh toán</span>
-                      </>
-                    )}
-                  </button>
+                  {remaining <= 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectMethod(method)}
+                      className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-md shadow-blue-500/25 transition-all cursor-pointer"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                      </svg>
+                      <span>Lấy mã mới</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleConfirmPayment}
+                      disabled={confirming}
+                      className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-md shadow-blue-500/25 transition-all cursor-pointer"
+                    >
+                      {confirming ? (
+                        <>
+                          <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                          <span>Đang xác nhận...</span>
+                        </>
+                      ) : (
+                        <>
+                          <svg
+                            className="w-4 h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="2.5"
+                              d="M5 13l4 4L19 7"
+                            ></path>
+                          </svg>
+                          <span>Xác nhận thanh toán</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1290,16 +1361,26 @@ export default function CheckoutPage({ courseId, course, onBack, onPaid }) {
         </div>
         <div className="flex items-center gap-2">
           <div className="text-right text-[11px] text-rose-600 font-bold font-mono">
-            Còn {mins}
+            {remaining <= 0 ? "Hết hạn" : `Còn ${mins}`}
           </div>
-          <button
-            type="button"
-            onClick={handleConfirmPayment}
-            disabled={confirming}
-            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 cursor-pointer"
-          >
-            {confirming ? "Đang xác nhận..." : "Xác nhận ngay"}
-          </button>
+          {remaining <= 0 ? (
+            <button
+              type="button"
+              onClick={() => handleSelectMethod(method)}
+              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 cursor-pointer"
+            >
+              Lấy mã mới
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleConfirmPayment}
+              disabled={confirming}
+              className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-500/20 cursor-pointer"
+            >
+              {confirming ? "Đang xác nhận..." : "Xác nhận ngay"}
+            </button>
+          )}
         </div>
       </div>
     </>

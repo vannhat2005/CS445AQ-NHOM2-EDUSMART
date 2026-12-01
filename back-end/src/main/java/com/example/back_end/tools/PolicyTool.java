@@ -1,5 +1,8 @@
 package com.example.back_end.tools;
 
+import com.example.back_end.rag.LessonPdfProducer;
+import com.example.back_end.rag.VectorDb;
+import com.example.back_end.repository.LessonContentRepository;
 import org.springframework.stereotype.Component;
 
 /**
@@ -9,7 +12,10 @@ import org.springframework.stereotype.Component;
 @Component
 public class PolicyTool extends LessonTool {
 
-    public PolicyTool(com.example.back_end.rag.VectorDb vectorDb, SqlTool sqlTool) {
-        super(vectorDb, sqlTool);
+    public PolicyTool(VectorDb vectorDb,
+                      SqlTool sqlTool,
+                      LessonContentRepository lessonContentRepository,
+                      LessonPdfProducer lessonPdfProducer) {
+        super(vectorDb, sqlTool, lessonContentRepository, lessonPdfProducer);
     }
 }

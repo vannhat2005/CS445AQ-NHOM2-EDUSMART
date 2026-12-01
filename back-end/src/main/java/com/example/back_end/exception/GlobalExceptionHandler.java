@@ -29,11 +29,14 @@ public class GlobalExceptionHandler {
     ) {
 
         ErrorCode errorCode = exception.getErrorCode();
+        String message = exception.getMessage() != null && !exception.getMessage().isBlank()
+                ? exception.getMessage()
+                : errorCode.getMessage();
 
         ApiResponse<Void> apiResponse =
                 ApiResponse.<Void>builder()
                         .code(errorCode.getCode())
-                        .message(errorCode.getMessage())
+                        .message(message)
                         .build();
 
         return ResponseEntity

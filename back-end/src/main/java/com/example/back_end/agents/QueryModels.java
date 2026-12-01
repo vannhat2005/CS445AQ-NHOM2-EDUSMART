@@ -69,10 +69,14 @@ public class QueryModels {
     public static class ChatResponse {
         @Builder.Default
         private boolean success = true;
+        @Builder.Default
+        private boolean aiGenerated = true;
         private String reply;
         @Builder.Default
         private List<CitationItem> citations = new ArrayList<>();
         private Integer lessonId;
         private String reasoning;
+        private String errorCode;
+        private String errorMessage;
     }
 }

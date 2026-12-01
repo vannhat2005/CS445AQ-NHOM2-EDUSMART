@@ -51,9 +51,46 @@ public interface LessonContentRepository
         SELECT lc
         FROM LessonContent lc
         WHERE lc.lesson.lessonId = :lessonId
+          AND lc.status = com.example.back_end.enumType.GeneralStatus.Active
+          AND lc.lesson.status = com.example.back_end.enumType.GeneralStatus.Active
+          AND lc.lesson.chapter.status = com.example.back_end.enumType.GeneralStatus.Active
         ORDER BY lc.orderNum ASC, lc.contentId ASC
     """)
     List<LessonContent> findContentsByLessonId(
+            @Param("lessonId") Integer lessonId
+    );
+
+    // Tìm các nội dung PDF đang hiển thị (Active) theo khóa học
+    @Query("""
+        SELECT lc
+        FROM LessonContent lc
+        LEFT JOIN lc.lesson.chapter.course.category cat
+        WHERE lc.lesson.chapter.course.courseId = :courseId
+          AND lc.contentType = com.example.back_end.enumType.ContentType.PDF
+          AND lc.status = com.example.back_end.enumType.GeneralStatus.Active
+          AND lc.lesson.status = com.example.back_end.enumType.GeneralStatus.Active
+          AND lc.lesson.chapter.status = com.example.back_end.enumType.GeneralStatus.Active
+          AND lc.lesson.chapter.course.status = com.example.back_end.enumType.CourseStatus.Published
+          AND (cat IS NULL OR cat.status = TRUE)
+    """)
+    List<LessonContent> findPdfsByCourseId(
+            @Param("courseId") Integer courseId
+    );
+
+    // Tìm các nội dung PDF đang hiển thị (Active) theo bài học
+    @Query("""
+        SELECT lc
+        FROM LessonContent lc
+        LEFT JOIN lc.lesson.chapter.course.category cat
+        WHERE lc.lesson.lessonId = :lessonId
+          AND lc.contentType = com.example.back_end.enumType.ContentType.PDF
+          AND lc.status = com.example.back_end.enumType.GeneralStatus.Active
+          AND lc.lesson.status = com.example.back_end.enumType.GeneralStatus.Active
+          AND lc.lesson.chapter.status = com.example.back_end.enumType.GeneralStatus.Active
+          AND lc.lesson.chapter.course.status = com.example.back_end.enumType.CourseStatus.Published
+          AND (cat IS NULL OR cat.status = TRUE)
+    """)
+    List<LessonContent> findPdfsByLessonId(
             @Param("lessonId") Integer lessonId
     );
 }

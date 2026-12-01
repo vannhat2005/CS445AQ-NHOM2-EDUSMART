@@ -13,4 +13,9 @@ public class AppException extends RuntimeException {
         super(errorCode.getMessage());
         this.errorCode = errorCode;
     }
+
+    public AppException(ErrorCode errorCode, String customMessage) {
+        super(customMessage != null && !customMessage.isBlank() ? customMessage : errorCode.getMessage());
+        this.errorCode = errorCode;
+    }
 }

@@ -145,9 +145,11 @@ public interface CourseRegistrationRepository
         SELECT cr
         FROM CourseRegistration cr
         JOIN FETCH cr.course c
+        LEFT JOIN c.category cat
         WHERE cr.user.userId = :userId
           AND cr.status = :status
           AND c.status = :publishedStatus
+          AND (cat IS NULL OR cat.status = TRUE)
     """)
     List<CourseRegistration> findAllMyCourses(
             @Param("userId") Integer userId,
@@ -165,10 +167,11 @@ public interface CourseRegistrationRepository
                 FROM CourseRegistration cr
                 JOIN FETCH cr.course c
                 LEFT JOIN FETCH c.instructor
-                LEFT JOIN FETCH c.category
+                LEFT JOIN FETCH c.category cat
                 WHERE cr.user.userId = :userId
                   AND cr.status = :status
                   AND c.status = :publishedStatus
+                  AND (cat IS NULL OR cat.status = TRUE)
                   AND (
                       :keyword IS NULL
                       OR LOWER(c.title) LIKE
@@ -183,9 +186,11 @@ public interface CourseRegistrationRepository
                 SELECT COUNT(cr)
                 FROM CourseRegistration cr
                 JOIN cr.course c
+                LEFT JOIN c.category cat
                 WHERE cr.user.userId = :userId
                   AND cr.status = :status
                   AND c.status = :publishedStatus
+                  AND (cat IS NULL OR cat.status = TRUE)
                   AND (
                       :keyword IS NULL
                       OR LOWER(c.title) LIKE

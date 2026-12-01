@@ -1,100 +1,123 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { memo, useCallback, useState, useRef, useEffect } from "react";
 import { aiChatService } from "../../services/aiChatService";
 
-const SUGGESTIONS = [
-  "Tóm tắt kiến thức cốt lõi bài học này",
-  "Giải thích các thuật ngữ và khái niệm khó",
-  "Cho tôi ví dụ thực hành và code minh họa",
-  "Những lỗi phổ biến học sinh hay mắc phải",
-];
-
-// Helper hiển thị định dạng văn bản Markdown cơ bản
+// Helper hiển thị câu trả lời ngắn gọn, sạch sẽ, không ký tự markdown (*, !, #)
 function FormattedMessage({ text }) {
   if (!text) return null;
 
-  // Tách theo dòng để format
-  const lines = text.split("\n");
+  // Loại bỏ các ký tự *, !, #, backticks, gạch đầu dòng nếu còn sót lại
+  const clean = text
+    .replace(/[*#!`]/g, "")
+    .replace(/^>+\s*/gm, "")
+    .replace(/^[-+*]\s+/gm, "")
+    .trim();
+
+  const lines = clean.split("\n");
 
   return (
     <div className="space-y-1.5 text-sm leading-relaxed text-slate-800 break-words">
       {lines.map((line, idx) => {
         const trimmed = line.trim();
         if (!trimmed) {
-          return <div key={idx} className="h-2" />;
+          return <div key={idx} className="h-1.5" />;
         }
-
-        // Header ###
-        if (trimmed.startsWith("###")) {
-          return (
-            <h4 key={idx} className="font-bold text-slate-900 text-sm mt-2 mb-1 flex items-center gap-1.5">
-              {trimmed.replace(/^###\s*/, "")}
-            </h4>
-          );
-        }
-        if (trimmed.startsWith("##")) {
-          return (
-            <h3 key={idx} className="font-bold text-slate-900 text-base mt-2 mb-1">
-              {trimmed.replace(/^##\s*/, "")}
-            </h3>
-          );
-        }
-
-        // Blockquote >
-        if (trimmed.startsWith(">")) {
-          return (
-            <blockquote key={idx} className="pl-3 border-l-2 border-blue-400 bg-blue-50/60 py-1 px-2 rounded text-slate-700 italic text-xs">
-              {trimmed.replace(/^>\s*/, "")}
-            </blockquote>
-          );
-        }
-
-        // Bullet point - or *
-        if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
-          const content = trimmed.substring(2);
-          return (
-            <div key={idx} className="flex items-start gap-1.5 pl-2">
-              <span className="text-blue-500 font-bold">•</span>
-              <span>{renderInlineBold(content)}</span>
-            </div>
-          );
-        }
-
-        return <p key={idx}>{renderInlineBold(line)}</p>;
+        return <p key={idx}>{trimmed}</p>;
       })}
     </div>
   );
 }
 
-function renderInlineBold(str) {
-  if (!str) return "";
-  const parts = str.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**")) {
-      return (
-        <strong key={i} className="font-bold text-slate-900">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    return part;
-  });
-}
+// Tách danh sách tin nhắn với React.memo để khi người dùng gõ từng ký tự ở ô nhập không gây render lại luồng tin nhắn
+const MessageList = memo(function MessageList({ messages, loading, onRetry, scrollContainerRef }) {
+  return (
+    <div
+      ref={scrollContainerRef}
+      style={{ overflowAnchor: "none" }}
+      className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 space-y-3"
+    >
+      {messages.map((m, idx) => {
+        const isUser = m.role === "user";
+        return (
+          <div
+            key={idx}
+            className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
+          >
+            <div
+              className={`max-w-[88%] rounded-2xl p-3 shadow-2xs ${
+                isUser
+                  ? "bg-blue-600 text-white rounded-tr-xs"
+                  : m.isError
+                    ? "bg-red-50 border border-red-200 text-red-900 rounded-tl-xs"
+                    : "bg-white border border-slate-200 text-slate-800 rounded-tl-xs"
+              }`}
+            >
+              {isUser ? (
+                <p className="text-sm font-medium whitespace-pre-wrap">{m.content}</p>
+              ) : (
+                <div>
+                  {m.isError && (
+                    <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-red-700">
+                      <span className="material-symbols-outlined text-[16px]">error_outline</span>
+                      <span>Thông báo lỗi từ hệ thống AI</span>
+                    </div>
+                  )}
+                  <FormattedMessage text={m.content} />
 
-export default function LessonAIChat({ lessonId, courseId, lessonTitle }) {
+                  {m.isError && m.retryText && !loading && (
+                    <div className="mt-2 pt-2 border-t border-red-200/70">
+                      <button
+                        type="button"
+                        onClick={() => onRetry(m.retryText)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-red-600 hover:bg-red-700 px-3 py-1 text-xs font-semibold text-white transition cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-[14px]">refresh</span>
+                        Thử hỏi lại
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Loading Bubble */}
+      {loading && (
+        <div className="flex items-start gap-2">
+          <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-xs p-3 shadow-2xs flex items-center gap-2 text-slate-500 text-sm">
+            <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce"></span>
+            <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:0.2s]"></span>
+            <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:0.4s]"></span>
+            <span className="text-xs text-slate-600 font-medium ml-1">AI đang đối chiếu dữ liệu khóa học...</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+});
+
+export default function LessonAIChat({ lessonId, courseId, lessonTitle, chapterTitle, courseTitle }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const messagesEndRef = useRef(null);
+  const scrollContainerRef = useRef(null);
+  const isFirstLoadRef = useRef(true);
+  const inputRef = useRef(input);
+  const messagesRef = useRef(messages);
+  const loadingRef = useRef(loading);
+
+  inputRef.current = input;
+  messagesRef.current = messages;
+  loadingRef.current = loading;
 
   // Khởi tạo và tải lịch sử chat từ MongoDB
   useEffect(() => {
     let isMounted = true;
+    isFirstLoadRef.current = true;
     const greeting = {
       role: "assistant",
-      content: `Xin chào! Tôi là **Trợ lý AI EduSmart** của bài học *${
-        lessonTitle || "này"
-      }*.\n\nTôi có thể giúp bạn giải đáp thắc mắc, phân tích tài liệu bài giảng PDF của giáo viên và đưa ra ví dụ minh họa trực quan. Hãy đặt câu hỏi bất kỳ nhé!`,
-      citations: [],
+      content: `Xin chào. Tôi là Trợ lý AI EduSmart của khóa học ${courseTitle || ""}${chapterTitle ? ` - ${chapterTitle}` : ""}${lessonTitle ? ` - ${lessonTitle}` : ""}. Bạn hãy đặt câu hỏi về bài giảng, tài liệu PDF hoặc thông tin khóa học nhé.`,
     };
 
     if (!lessonId) {
@@ -123,8 +146,7 @@ export default function LessonAIChat({ lessonId, courseId, lessonTitle }) {
                 (h.messageRole || "").toLowerCase() === "user"
                   ? "user"
                   : "assistant",
-              content: h.messageContent || "",
-              citations: [],
+              content: (h.messageContent || "").replace(/[*#!`]/g, "").trim(),
               createdAt: h.createdAt,
             }));
           setMessages([greeting, ...loadedMessages]);
@@ -139,29 +161,36 @@ export default function LessonAIChat({ lessonId, courseId, lessonTitle }) {
     return () => {
       isMounted = false;
     };
-  }, [lessonId, lessonTitle]);
+  }, [lessonId, lessonTitle, chapterTitle, courseTitle]);
 
-  // Cuộn xuống tin nhắn mới nhất
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
+  // Chỉ cuộn bên trong vùng tin nhắn (không dùng scrollIntoView để tránh giật trang web bên ngoài)
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, loading]);
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    if (isFirstLoadRef.current) {
+      el.scrollTop = el.scrollHeight;
+      if (messages.length > 0) {
+        isFirstLoadRef.current = false;
+      }
+      return;
+    }
+    el.scrollTop = el.scrollHeight;
+  }, [messages.length, loading]);
 
-  const handleSendMessage = async (textToSend) => {
-    const text = (textToSend || input).trim();
-    if (!text || loading) return;
+  const handleSendMessage = useCallback(async (textToSend) => {
+    const text = (typeof textToSend === "string" ? textToSend : inputRef.current).trim();
+    if (!text || loadingRef.current) return;
 
     const userMsg = { role: "user", content: text };
     setMessages((prev) => [...prev, userMsg]);
-    setInput("");
+    if (typeof textToSend !== "string") {
+      setInput("");
+    }
     setLoading(true);
 
     try {
       // Lọc lịch sử hội thoại gửi lên backend
-      const history = messages.slice(-6).map((m) => ({
+      const history = messagesRef.current.slice(-6).map((m) => ({
         role: m.role,
         content: m.content,
       }));
@@ -173,25 +202,40 @@ export default function LessonAIChat({ lessonId, courseId, lessonTitle }) {
         history,
       });
 
+      const isAiError = response?.aiGenerated === false || response?.success === false || Boolean(response?.errorMessage);
+      const rawReply = response?.reply || "Thông tin này hiện chưa có trong dữ liệu khóa học hoặc tài liệu bài giảng.";
+      const cleanReply = rawReply.replace(/[*#!`]/g, "").trim();
+
       const aiMsg = {
         role: "assistant",
-        content: response?.reply || "Xin lỗi, hiện tại tôi chưa tìm được câu trả lời phù hợp trong tài liệu bài học này.",
-        citations: response?.citations || [],
+        content: cleanReply,
+        isError: isAiError,
+        errorMessage: response?.errorMessage || null,
+        retryText: isAiError ? text : null,
       };
 
       setMessages((prev) => [...prev, aiMsg]);
     } catch (err) {
       console.error("Lỗi hỏi AI trong bài học:", err);
+      const serverError =
+        err?.response?.data?.errorMessage ||
+        err?.response?.data?.reply ||
+        err?.response?.data?.message ||
+        err?.message ||
+        "Đã có lỗi khi kết nối tới dịch vụ AI. Vui lòng thử lại sau.";
+
       const errorMsg = {
         role: "assistant",
-        content: "⚠️ Đã có lỗi khi kết nối tới dịch vụ AI. Vui lòng kiểm tra lại kết nối mạng hoặc thử lại sau giây lát.",
-        citations: [],
+        content: serverError,
+        isError: true,
+        errorMessage: serverError,
+        retryText: text,
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [lessonId, courseId]);
 
   const handleResetChat = async () => {
     if (lessonId) {
@@ -200,28 +244,28 @@ export default function LessonAIChat({ lessonId, courseId, lessonTitle }) {
     setMessages([
       {
         role: "assistant",
-        content: `Cuộc trò chuyện đã được làm mới. Hãy hỏi tôi bất kỳ điều gì về bài học *${
-          lessonTitle || ""
-        }*!`,
+        content: `Cuộc trò chuyện đã được làm mới. Hãy đặt câu hỏi về bài học hoặc tài liệu khóa học.`,
         citations: [],
       },
     ]);
   };
 
   return (
-    <div className="flex flex-col h-[520px] bg-slate-50 rounded-2xl overflow-hidden border border-slate-200">
+    <div className="flex flex-col h-[460px] max-h-[calc(100vh-190px)] min-h-[360px] bg-slate-50 rounded-b-2xl overflow-hidden border-t border-slate-200">
       {/* Header */}
-      <div className="bg-white px-4 py-3 border-b border-slate-200 flex items-center justify-between shadow-2xs">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xs">
+      <div className="bg-white px-4 py-2.5 border-b border-slate-200 flex items-center justify-between shadow-2xs shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
             <span className="material-symbols-outlined text-[18px]">smart_toy</span>
           </div>
-          <div>
+          <div className="min-w-0">
             <h4 className="font-bold text-slate-900 text-sm leading-tight flex items-center gap-1.5">
               <span>EduSmart AI Assistant</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
             </h4>
-            <span className="text-[11px] text-slate-500 font-medium">Hỏi đáp bám sát PDF bài học</span>
+            <span className="text-[11px] text-slate-500 font-medium truncate block">
+              {chapterTitle ? `${chapterTitle} • Trợ lý khóa học` : "Hỏi đáp thông tin & tài liệu khóa học"}
+            </span>
           </div>
         </div>
 
@@ -229,91 +273,22 @@ export default function LessonAIChat({ lessonId, courseId, lessonTitle }) {
           onClick={handleResetChat}
           title="Xóa đoạn chat làm mới"
           type="button"
-          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
         >
           <span className="material-symbols-outlined text-[18px]">refresh</span>
         </button>
       </div>
 
       {/* Messages Scroll Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.map((m, idx) => {
-          const isUser = m.role === "user";
-          return (
-            <div
-              key={idx}
-              className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
-            >
-              <div
-                className={`max-w-[88%] rounded-2xl p-3.5 shadow-2xs ${
-                  isUser
-                    ? "bg-blue-600 text-white rounded-tr-xs"
-                    : "bg-white border border-slate-200 text-slate-800 rounded-tl-xs"
-                }`}
-              >
-                {isUser ? (
-                  <p className="text-sm font-medium whitespace-pre-wrap">{m.content}</p>
-                ) : (
-                  <div>
-                    <FormattedMessage text={m.content} />
-
-                    {/* Citations / Tham khảo PDF */}
-                    {m.citations && m.citations.length > 0 && (
-                      <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap gap-1.5 items-center">
-                        <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
-                          <span className="material-symbols-outlined text-[13px]">description</span>
-                          Căn cứ PDF:
-                        </span>
-                        {m.citations.map((c, cIdx) => (
-                          <span
-                            key={cIdx}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-medium text-[11px] border border-blue-100"
-                            title={`Tài liệu: ${c.source} - Trang ${c.page}`}
-                          >
-                            <span>Trang {c.page}</span>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
-
-        {/* Loading Bubble */}
-        {loading && (
-          <div className="flex items-start gap-2">
-            <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-xs p-3.5 shadow-2xs flex items-center gap-2 text-slate-500 text-sm">
-              <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce"></span>
-              <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:0.2s]"></span>
-              <span className="w-2 h-2 rounded-full bg-blue-600 animate-bounce [animation-delay:0.4s]"></span>
-              <span className="text-xs text-slate-600 font-medium ml-1">AI đang đối chiếu PDF bài học...</span>
-            </div>
-          </div>
-        )}
-
-        <div ref={messagesEndRef} />
-      </div>
-
-      {/* Suggestion Chips */}
-      {messages.length <= 3 && !loading && (
-        <div className="px-4 pb-2 pt-1 flex flex-wrap gap-1.5 bg-white border-t border-slate-100">
-          {SUGGESTIONS.map((s, idx) => (
-            <button
-              key={idx}
-              onClick={() => handleSendMessage(s)}
-              className="text-xs px-2.5 py-1 rounded-full bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-medium transition-colors cursor-pointer border border-slate-200/60"
-            >
-              💡 {s}
-            </button>
-          ))}
-        </div>
-      )}
+      <MessageList
+        messages={messages}
+        loading={loading}
+        onRetry={handleSendMessage}
+        scrollContainerRef={scrollContainerRef}
+      />
 
       {/* Input Box */}
-      <div className="p-3 bg-white border-t border-slate-200 flex items-center gap-2">
+      <div className="p-3 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0">
         <input
           type="text"
           value={input}
@@ -325,15 +300,15 @@ export default function LessonAIChat({ lessonId, courseId, lessonTitle }) {
             }
           }}
           disabled={loading}
-          placeholder="Đặt câu hỏi cho AI về bài học này..."
-          className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all disabled:opacity-60"
+          placeholder="Đặt câu hỏi về bài học hoặc khóa học..."
+          className="flex-1 h-10 bg-slate-50 border border-slate-200 rounded-xl px-3.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white disabled:opacity-60"
         />
 
         <button
           type="button"
           onClick={() => handleSendMessage()}
           disabled={!input.trim() || loading}
-          className="w-9 h-9 rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center shrink-0 shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          className="w-10 h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center shrink-0 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
         >
           <span className="material-symbols-outlined text-[18px]">send</span>
         </button>

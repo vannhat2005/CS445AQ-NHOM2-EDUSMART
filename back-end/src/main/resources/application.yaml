@@ -138,7 +138,7 @@ ai:
   llm:
     provider: "gemini"
     api-key: ${GEMINI_API_KEY:}
-    model-name: ${GEMINI_MODEL_NAME:}
+    model-name: gemini-3-flash-preview
     temperature: 0.3
     max-tokens: 4096
 
@@ -160,5 +160,5 @@ ai:
     upload-dir: "uploads/lesson-contents"
 
   kafka:
-    enabled: true
+    enabled: false
     topic: "lesson-pdf-topic"
