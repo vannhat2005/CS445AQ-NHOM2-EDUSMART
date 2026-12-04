@@ -262,7 +262,7 @@ const StudentList = () => {
       <div className="bg-white rounded-xl p-4 shadow-sm mb-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="relative w-full max-w-xl">
           <Search size={20} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500" />
-          <input type="search" value={keyword} onChange={handleSearch} placeholder="Tìm kiếm theo mã sinh viên, họ tên hoặc email..." className="w-full pl-11 pr-4 py-2.5 rounded-lg bg-blue-50 text-sm outline-none focus:ring-2 focus:ring-blue-300 transition" />
+          <input type="search" value={keyword} onChange={handleSearch} placeholder="Tìm kiếm theo mã học viên, họ tên hoặc email..." className="w-full pl-11 pr-4 py-2.5 rounded-lg bg-blue-50 text-sm outline-none focus:ring-2 focus:ring-blue-300 transition" />
         </div>
 
         {/* Nút xuất Excel */}
@@ -281,7 +281,7 @@ const StudentList = () => {
             <thead>
               <tr className="bg-[#eff4ff] text-slate-600 text-xs uppercase tracking-wider">
                 <th className="py-4 px-4 text-center w-14">STT</th>
-                <th className="py-4 px-4 w-28">Mã SV</th>
+                <th className="py-4 px-4 w-28">Mã HV</th>
                 <th className="py-4 px-5">Họ và tên</th>
                 <th className="py-4 px-5">Email</th>
                 <th className="py-4 px-4 text-center w-44">Điểm trắc nghiệm TB</th>
