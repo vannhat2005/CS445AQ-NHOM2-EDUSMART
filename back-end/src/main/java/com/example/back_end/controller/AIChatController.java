@@ -4,6 +4,7 @@ import com.example.back_end.agents.EduAgent;
 import com.example.back_end.agents.QueryModels;
 import com.example.back_end.config.AIProperties;
 import com.example.back_end.entity.LessonContent;
+import com.example.back_end.rag.LessonPdfProducer;
 import com.example.back_end.rag.PdfLoader;
 import com.example.back_end.rag.VectorDb;
 import com.example.back_end.service.AIChatMongoService;
@@ -27,6 +28,7 @@ public class AIChatController {
     private final VectorDb vectorDb;
     private final SqlTool sqlTool;
     private final AIProperties aiProperties;
+    private final LessonPdfProducer lessonPdfProducer;
     private final AIChatMongoService aiChatMongoService;
 
     @GetMapping("/api/chat/health")
@@ -128,13 +130,7 @@ public class AIChatController {
             File f = new File(request.getPdfPath());
             if (f.exists()) targetFile = f;
         } else if (request.getPdfFilename() != null && !request.getPdfFilename().isBlank()) {
-            File f = new File(aiProperties.getRag().getUploadDir(), request.getPdfFilename());
-            if (f.exists()) {
-                targetFile = f;
-            } else {
-                File alt = new File("uploads/pdfs", request.getPdfFilename());
-                if (alt.exists()) targetFile = alt;
-            }
+            targetFile = lessonPdfProducer.findPdfFile(request.getPdfFilename());
         }
 
         if (targetFile == null || !targetFile.exists()) {
@@ -170,24 +166,16 @@ public class AIChatController {
     @PostMapping("/api/rag/sync-all")
     public ResponseEntity<Map<String, Object>> syncAllPdfs() {
         Map<String, Object> result = new HashMap<>();
-        List<File> files = new ArrayList<>();
-
-        File dir1 = new File(aiProperties.getRag().getUploadDir());
-        if (dir1.exists() && dir1.isDirectory()) {
-            File[] f1 = dir1.listFiles((d, name) -> name.toLowerCase().endsWith(".pdf"));
-            if (f1 != null) files.addAll(Arrays.asList(f1));
-        }
-        File dir2 = new File("uploads/pdfs");
-        if (dir2.exists() && dir2.isDirectory()) {
-            File[] f2 = dir2.listFiles((d, name) -> name.toLowerCase().endsWith(".pdf"));
-            if (f2 != null) {
-                for (File f : f2) {
-                    if (files.stream().noneMatch(existing -> existing.getName().equals(f.getName()))) {
-                        files.add(f);
-                    }
-                }
+        Map<String, File> filesByName = new LinkedHashMap<>();
+        for (File directory : lessonPdfProducer.pdfDirectories()) {
+            File[] pdfs = directory.listFiles(file -> file.isFile()
+                    && file.getName().toLowerCase(Locale.ROOT).endsWith(".pdf"));
+            if (pdfs == null) continue;
+            for (File pdf : pdfs) {
+                filesByName.putIfAbsent(pdf.getName(), pdf);
             }
         }
+        Collection<File> files = filesByName.values();
 
         if (files.isEmpty()) {
             result.put("success", true);

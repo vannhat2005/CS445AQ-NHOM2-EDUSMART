@@ -7,7 +7,6 @@ import com.example.back_end.dto.response.LessonContentResponse;
 import com.example.back_end.service.LessonContentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.http.*;
@@ -24,10 +23,6 @@ public class LessonContentController {
     // Service xử lý nghiệp vụ nội dung bài học
     private final LessonContentService contentService;
     private final com.example.back_end.service.FileStorageService fileStorageService;
-
-    // Thư mục lưu file video và PDF
-    @Value("${app.upload-dir:uploads/lesson-contents}")
-    private String uploadDir;
 
     // Lấy danh sách nội dung của bài học
     @GetMapping("/api/courses/{courseId}/chapters/{chapterId}/lessons/{lessonId}/contents")
@@ -134,23 +129,6 @@ public class LessonContentController {
 
         // Xử lý các file khác như PDF
         Path path = fileStorageService.loadPdfPath(fileName);
-        if (path == null || !Files.exists(path) || !Files.isRegularFile(path)) {
-            String cleanName = Paths.get(fileName).getFileName().toString();
-            List<Path> candidateFolders = List.of(
-                    Paths.get("uploads/pdfs", cleanName).toAbsolutePath().normalize(),
-                    Paths.get("back-end/uploads/pdfs", cleanName).toAbsolutePath().normalize(),
-                    Paths.get(uploadDir, cleanName).toAbsolutePath().normalize(),
-                    Paths.get("uploads/lesson-contents", cleanName).toAbsolutePath().normalize(),
-                    Paths.get("back-end/uploads/lesson-contents", cleanName).toAbsolutePath().normalize()
-            );
-            for (Path p : candidateFolders) {
-                if (Files.exists(p) && Files.isRegularFile(p)) {
-                    path = p;
-                    break;
-                }
-            }
-        }
-
         if (path == null || !Files.exists(path) || !Files.isRegularFile(path)) {
             return ResponseEntity.notFound().build();
         }

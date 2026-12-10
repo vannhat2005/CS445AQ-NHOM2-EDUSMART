@@ -76,22 +76,23 @@ public class LessonPdfProducer {
         if (fileName == null || fileName.isBlank()) return null;
         String cleanName = fileName.contains("/") ? fileName.substring(fileName.lastIndexOf('/') + 1) : fileName;
 
-        List<File> candidates = List.of(
-                new File(aiProperties.getRag().getUploadDir(), cleanName),
-                new File("uploads/pdfs", cleanName),
-                new File("back-end/uploads/pdfs", cleanName),
-                new File("uploads/lesson-contents", cleanName),
-                new File("back-end/uploads/lesson-contents", cleanName),
-                new File("../uploads/pdfs", cleanName),
-                new File("../back-end/uploads/pdfs", cleanName)
-        );
-
-        for (File f : candidates) {
-            if (f.exists() && f.isFile()) {
-                return f;
+        for (File directory : pdfDirectories()) {
+            File file = new File(directory, cleanName);
+            if (file.isFile()) {
+                return file;
             }
         }
         return null;
+    }
+
+    public List<File> pdfDirectories() {
+        return List.of(
+                new File(aiProperties.getRag().getUploadDir()),
+                new File("uploads/pdfs"),
+                new File("back-end/uploads/pdfs"),
+                new File("../uploads/pdfs"),
+                new File("../back-end/uploads/pdfs")
+        );
     }
 
     public int ingestPdfSync(File pdfFile, Integer lessonId, Integer courseId) {

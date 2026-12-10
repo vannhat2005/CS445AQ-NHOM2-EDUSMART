@@ -250,10 +250,8 @@ public class StudentQuizServiceImpl implements StudentQuizService {
             }
         }
 
-        boolean isTimed = (lessonId == null);
-        if (quiz.getTimeLimit() != null && quiz.getTimeLimit() <= 0) {
-            isTimed = false;
-        }
+        boolean isTimed = (quiz.getTimeLimit() != null && quiz.getTimeLimit() > 0)
+                || (lessonId == null && quiz.getTimeLimit() == null);
         Integer effectiveTimeLimit = isTimed
                 ? (quiz.getTimeLimit() != null && quiz.getTimeLimit() > 0 ? quiz.getTimeLimit() : DEFAULT_TIMED_MINUTES)
                 : null;
