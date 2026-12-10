@@ -522,6 +522,25 @@ class QuizSingleAttemptAndVisibilityTests {
         StudentQuizDetailResponse chDetail = studentQuizService.getQuizDetail(601);
         assertTrue(chDetail.getAlreadySubmitted());
         assertEquals(chFirst.getResultId(), chDetail.getExistingResult().getResultId());
+
+        // 5. Bài trắc nghiệm bài học nếu có timeLimit > 0 vẫn bật đếm giờ & nộp rỗng khi hết giờ thành công
+        Quiz timedLessonQuiz = buildLessonQuiz(602, QuizStatus.Published);
+        timedLessonQuiz.setTimeLimit(10);
+        addSingleQuestionQuizData(timedLessonQuiz, 22, 221, 222);
+
+        StudentQuizDetailResponse timedLessonDetail = studentQuizService.getQuizDetail(602);
+        assertTrue(timedLessonDetail.getIsTimed());
+        assertEquals(10, timedLessonDetail.getTimeLimit());
+
+        StudentQuizSubmitRequest emptyAutoReq = new StudentQuizSubmitRequest();
+        emptyAutoReq.setTimeSpentSeconds(600);
+        emptyAutoReq.setAnswers(Collections.emptyMap());
+
+        StudentQuizSubmitResponse autoResp = studentQuizService.submitQuiz(602, emptyAutoReq);
+        assertEquals(0, autoResp.getCorrectCount());
+        assertEquals(1, autoResp.getUnansweredCount());
+        assertFalse(autoResp.getPassed());
+        assertEquals(0.0, autoResp.getScore().doubleValue());
     }
 
     @Test
@@ -635,5 +654,112 @@ class QuizSingleAttemptAndVisibilityTests {
         assertEquals(1, aiKnowledge.getChunksCount());
         assertTrue(aiKnowledge.getContext().contains("Nội dung tài liệu hợp lệ"));
         assertFalse(aiKnowledge.getContext().contains("Nội dung tài liệu đã bị ẩn"));
+    }
+
+    @Test
+    void unattemptedStudentCannotViewResultAndEachStudentSeesOnlyOwnAnswers() {
+        Role studentRole = student.getRole();
+        User studentTwo = new User();
+        studentTwo.setUserId(100);
+        studentTwo.setUsername("student2@edusmart.vn");
+        studentTwo.setFullName("Student Two");
+        studentTwo.setRole(studentRole);
+        users.put(studentTwo.getUserId(), studentTwo);
+        purchasedPairs.add("100:10");
+
+        Quiz lessonQuiz = buildLessonQuiz(502, QuizStatus.Published);
+        Quiz chapterQuiz = buildChapterQuiz(603, QuizStatus.Published);
+
+        // Tạo 2 câu hỏi cho lessonQuiz (q51 đúng 511/sai 512; q52 đúng 521/sai 522)
+        Question lq1 = new Question();
+        lq1.setQuestionId(51);
+        lq1.setQuiz(lessonQuiz);
+        lq1.setContent("Câu 1 bài học?");
+        lq1.setStatus(QuizStatus.Published);
+        Question lq2 = new Question();
+        lq2.setQuestionId(52);
+        lq2.setQuiz(lessonQuiz);
+        lq2.setContent("Câu 2 bài học?");
+        lq2.setStatus(QuizStatus.Published);
+        questionsByQuiz.put(502, List.of(lq1, lq2));
+
+        Answer la11 = new Answer(); la11.setAnswerId(511); la11.setQuestion(lq1); la11.setContent("Đúng 1"); la11.setIsCorrect(true);
+        Answer la12 = new Answer(); la12.setAnswerId(512); la12.setQuestion(lq1); la12.setContent("Sai 1"); la12.setIsCorrect(false);
+        Answer la21 = new Answer(); la21.setAnswerId(521); la21.setQuestion(lq2); la21.setContent("Đúng 2"); la21.setIsCorrect(true);
+        Answer la22 = new Answer(); la22.setAnswerId(522); la22.setQuestion(lq2); la22.setContent("Sai 2"); la22.setIsCorrect(false);
+        answersByQuiz.put(502, List.of(la11, la12, la21, la22));
+
+        addSingleQuestionQuizData(chapterQuiz, 61, 611, 612);
+
+        // Chưa làm bài -> chưa thể xem kết quả
+        assertFalse(studentQuizService.getQuizDetail(502).getAlreadySubmitted());
+        assertNull(studentQuizService.getQuizDetail(502).getExistingResult());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(
+                ResponseStatusException.class,
+                () -> studentQuizService.getQuizResult(502)
+        ).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(
+                ResponseStatusException.class,
+                () -> studentQuizService.getQuizResult(603)
+        ).getStatusCode());
+
+        // Học viên 1 nộp cả quiz bài học (đúng 2/2 -> 10.0) và quiz cuối chương (đúng 1/1 -> 10.0)
+        StudentQuizSubmitRequest s1LessonReq = new StudentQuizSubmitRequest();
+        s1LessonReq.setTimeSpentSeconds(30);
+        s1LessonReq.setAnswers(Map.of(51, 511, 52, 521));
+        StudentQuizSubmitResponse s1LessonResp = studentQuizService.submitQuiz(502, s1LessonReq);
+
+        StudentQuizSubmitRequest s1ChapterReq = new StudentQuizSubmitRequest();
+        s1ChapterReq.setTimeSpentSeconds(45);
+        s1ChapterReq.setAnswers(Map.of(61, 611));
+        studentQuizService.submitQuiz(603, s1ChapterReq);
+
+        // Chuyển sang Học viên 2 (chưa làm bài nào) -> phải thấy chưa làm, không rò kết quả từ Học viên 1
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(studentTwo.getUsername(), "pw", List.of())
+        );
+
+        CourseCurriculumResponse s2Curriculum = courseService.getCourseCurriculum(10, studentTwo.getUserId());
+        assertFalse(s2Curriculum.getChapters().get(0).getChapterQuiz().getAttempted());
+        assertNull(s2Curriculum.getChapters().get(0).getChapterQuiz().getResultId());
+        assertNull(s2Curriculum.getChapters().get(0).getChapterQuiz().getScore());
+
+        StudentLessonDetailResponse s2Lesson = studentLessonDetailService.getLessonDetail(10, 1000);
+        assertFalse(s2Lesson.getQuizzes().get(0).getAttempted());
+        assertFalse(s2Lesson.getChapterQuiz().getAttempted());
+
+        assertFalse(studentQuizService.getQuizDetail(502).getAlreadySubmitted());
+        assertNull(studentQuizService.getQuizDetail(502).getExistingResult());
+        assertFalse(studentQuizService.getQuizDetail(603).getAlreadySubmitted());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(
+                ResponseStatusException.class,
+                () -> studentQuizService.getQuizResult(502)
+        ).getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(
+                ResponseStatusException.class,
+                () -> studentQuizService.getQuizResult(603)
+        ).getStatusCode());
+
+        // Học viên 2 nộp quiz bài học với đáp án khác (đúng 1/2 -> 5.0) -> chỉ xem kết quả & đáp án của chính mình
+        StudentQuizSubmitRequest s2LessonReq = new StudentQuizSubmitRequest();
+        s2LessonReq.setTimeSpentSeconds(40);
+        s2LessonReq.setAnswers(Map.of(51, 512, 52, 521));
+        StudentQuizSubmitResponse s2LessonResp = studentQuizService.submitQuiz(502, s2LessonReq);
+
+        StudentQuizSubmitResponse s2View = studentQuizService.getQuizResult(502);
+        assertEquals(s2LessonResp.getResultId(), s2View.getResultId());
+        assertEquals(5.0, s2View.getScore().doubleValue());
+        assertEquals(512, s2View.getFeedback().get(0).getSelectedAnswerId());
+        assertEquals(521, s2View.getFeedback().get(1).getSelectedAnswerId());
+
+        // Quay lại Học viên 1 -> vẫn xem đúng kết quả & đáp án của Học viên 1 (10.0)
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(student.getUsername(), "pw", List.of())
+        );
+        StudentQuizSubmitResponse s1View = studentQuizService.getQuizResult(502);
+        assertEquals(s1LessonResp.getResultId(), s1View.getResultId());
+        assertEquals(10.0, s1View.getScore().doubleValue());
+        assertEquals(511, s1View.getFeedback().get(0).getSelectedAnswerId());
+        assertEquals(521, s1View.getFeedback().get(1).getSelectedAnswerId());
     }
 }

@@ -60,8 +60,8 @@ spring:
   mail:
     host: smtp.gmail.com
     port: 587
-    username: ${MAIL_USERNAME}
-    password: ${MAIL_PASSWORD}
+    username: 19haha1991@gmail.com
+    password: lepvip123
     properties:
       mail:
         smtp:
@@ -77,7 +77,6 @@ spring:
 # APP CONFIGURATION
 # ==========================================
 app:
-  upload-dir: uploads/lesson-contents
   upload:
     images-dir: uploads/images
     videos-dir: uploads/videos
@@ -137,8 +136,8 @@ momo:
 ai:
   llm:
     provider: "gemini"
-    api-key: ${GEMINI_API_KEY:}
-    model-name: gemini-3-flash-preview
+    api-key: ${KEY}
+    model-name:
     temperature: 0.3
     max-tokens: 4096
 
@@ -157,7 +156,7 @@ ai:
     chunk-size: 600
     chunk-overlap: 100
     top-k: 4
-    upload-dir: "uploads/lesson-contents"
+    upload-dir: "uploads/pdfs"
 
   kafka:
     enabled: false

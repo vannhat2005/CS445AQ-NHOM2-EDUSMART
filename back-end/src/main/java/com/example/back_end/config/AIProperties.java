@@ -50,6 +50,6 @@ public class AIProperties {
         private Integer chunkSize = 600;
         private Integer chunkOverlap = 100;
         private Integer topK = 4;
-        private String uploadDir = "uploads/lesson-contents";
+        private String uploadDir = "uploads/pdfs";
     }
 }

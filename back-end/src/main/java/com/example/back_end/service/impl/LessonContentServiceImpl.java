@@ -13,7 +13,6 @@ import com.example.back_end.repository.LessonContentRepository;
 import com.example.back_end.repository.LessonRepository;
 import com.example.back_end.service.LessonContentService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -31,10 +30,6 @@ public class LessonContentServiceImpl implements LessonContentService {
     private final LessonRepository lessonRepository;
     private final com.example.back_end.service.FileStorageService fileStorageService;
     private final com.example.back_end.rag.LessonPdfProducer lessonPdfProducer;
-
-    // Thư mục lưu video và PDF
-    @Value("${app.upload-dir:uploads/lesson-contents}")
-    private String uploadDir;
 
     // Kiểm tra bài học thuộc đúng chương và khóa học
     private Lesson getLesson(Integer courseId, Integer chapterId, Integer lessonId) {

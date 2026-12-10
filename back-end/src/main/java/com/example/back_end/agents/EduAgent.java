@@ -289,8 +289,7 @@ public class EduAgent {
             reply = fallbackQuizReasoning(
                     genResult.errorMessage(),
                     pdfEvidence,
-                    teacherExplanation,
-                    citations
+                    teacherExplanation
             );
         } else {
             // Chuẩn hóa định dạng nội dung AI trả về
@@ -626,8 +625,7 @@ public class EduAgent {
     private String fallbackQuizReasoning(
             String errorMessage,
             String evidence,
-            String teacherExplanation,
-            List<QueryModels.CitationItem> citations) {
+            String teacherExplanation) {
 
         StringBuilder sb = new StringBuilder();
         String reason = (errorMessage != null && !errorMessage.isBlank())
@@ -652,17 +650,6 @@ public class EduAgent {
             sb.append("**Kiến thức đối chiếu từ tài liệu bài giảng:**\n")
                     .append(cleanEvidence.trim())
                     .append("\n\n");
-        }
-
-        if (citations != null && !citations.isEmpty()) {
-            sb.append("**Nguồn tài liệu PDF tham khảo:**\n");
-            for (QueryModels.CitationItem c : citations) {
-                sb.append(String.format(
-                        "- Tài liệu: `%s` (Trang %s)\n",
-                        c.getSource(),
-                        c.getPage()
-                ));
-            }
         }
 
         return sb.toString().trim();

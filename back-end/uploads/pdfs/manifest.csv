@@ -1,0 +1,61 @@
+course_title,course_image_url,chapter_title,chapter_order,lesson_title,lesson_order,pdf_filename
+Python cơ bản,/api/images/course-01.jpg,Nền tảng,1,Video giới thiệu khóa học,1,01-01-01-python-co-ban-video-gioi-thieu-khoa-hoc.pdf
+Python cơ bản,/api/images/course-01.jpg,Nền tảng,1,Biến và kiểu dữ liệu,2,01-01-02-python-co-ban-bien-va-kieu-du-lieu.pdf
+Python cơ bản,/api/images/course-01.jpg,Nền tảng,1,Điều kiện và vòng lặp,3,01-01-03-python-co-ban-dieu-kien-va-vong-lap.pdf
+Python cơ bản,/api/images/course-01.jpg,Thực hành,2,Hàm và giá trị trả về,1,01-02-01-python-co-ban-ham-va-gia-tri-tra-ve.pdf
+Python cơ bản,/api/images/course-01.jpg,Thực hành,2,Đọc tệp và xử lý lỗi,2,01-02-02-python-co-ban-doc-tep-va-xu-ly-loi.pdf
+Java cơ bản,/api/images/course-02.jpg,Nền tảng,1,Video giới thiệu khóa học,1,02-01-01-java-co-ban-video-gioi-thieu-khoa-hoc.pdf
+Java cơ bản,/api/images/course-02.jpg,Nền tảng,1,Kiểu dữ liệu và chương trình Java,2,02-01-02-java-co-ban-kieu-du-lieu-va-chuong-trinh-java.pdf
+Java cơ bản,/api/images/course-02.jpg,Nền tảng,1,Điều kiện và mảng,3,02-01-03-java-co-ban-dieu-kien-va-mang.pdf
+Java cơ bản,/api/images/course-02.jpg,Thực hành,2,Lớp và đóng gói,1,02-02-01-java-co-ban-lop-va-dong-goi.pdf
+Java cơ bản,/api/images/course-02.jpg,Thực hành,2,Danh sách và ngoại lệ,2,02-02-02-java-co-ban-danh-sach-va-ngoai-le.pdf
+HTML và CSS,/api/images/course-03.jpg,Nền tảng,1,Video giới thiệu khóa học,1,03-01-01-html-va-css-video-gioi-thieu-khoa-hoc.pdf
+HTML và CSS,/api/images/course-03.jpg,Nền tảng,1,Cấu trúc tài liệu HTML,2,03-01-02-html-va-css-cau-truc-tai-lieu-html.pdf
+HTML và CSS,/api/images/course-03.jpg,Nền tảng,1,Biểu mẫu có nhãn,3,03-01-03-html-va-css-bieu-mau-co-nhan.pdf
+HTML và CSS,/api/images/course-03.jpg,Thực hành,2,Hộp CSS và Flexbox,1,03-02-01-html-va-css-hop-css-va-flexbox.pdf
+HTML và CSS,/api/images/course-03.jpg,Thực hành,2,Trang responsive,2,03-02-02-html-va-css-trang-responsive.pdf
+JavaScript,/api/images/course-04.jpg,Nền tảng,1,Video giới thiệu khóa học,1,04-01-01-javascript-video-gioi-thieu-khoa-hoc.pdf
+JavaScript,/api/images/course-04.jpg,Nền tảng,1,Biến và hàm,2,04-01-02-javascript-bien-va-ham.pdf
+JavaScript,/api/images/course-04.jpg,Nền tảng,1,Mảng và đối tượng,3,04-01-03-javascript-mang-va-doi-tuong.pdf
+JavaScript,/api/images/course-04.jpg,Thực hành,2,DOM và sự kiện,1,04-02-01-javascript-dom-va-su-kien.pdf
+JavaScript,/api/images/course-04.jpg,Thực hành,2,Gọi API bất đồng bộ,2,04-02-02-javascript-goi-api-bat-dong-bo.pdf
+MySQL thực hành,/api/images/course-05.jpg,Nền tảng,1,Video giới thiệu khóa học,1,05-01-01-mysql-thuc-hanh-video-gioi-thieu-khoa-hoc.pdf
+MySQL thực hành,/api/images/course-05.jpg,Nền tảng,1,Lọc và sắp xếp bản ghi,2,05-01-02-mysql-thuc-hanh-loc-va-sap-xep-ban-ghi.pdf
+MySQL thực hành,/api/images/course-05.jpg,Nền tảng,1,Nối bảng bằng JOIN,3,05-01-03-mysql-thuc-hanh-noi-bang-bang-join.pdf
+MySQL thực hành,/api/images/course-05.jpg,Thực hành,2,Thống kê theo nhóm,1,05-02-01-mysql-thuc-hanh-thong-ke-theo-nhom.pdf
+MySQL thực hành,/api/images/course-05.jpg,Thực hành,2,Giao dịch và chỉ mục,2,05-02-02-mysql-thuc-hanh-giao-dich-va-chi-muc.pdf
+Thiết kế cơ sở dữ liệu,/api/images/course-06.jpg,Nền tảng,1,Video giới thiệu khóa học,1,06-01-01-thiet-ke-co-so-du-lieu-video-gioi-thieu-khoa-hoc.pdf
+Thiết kế cơ sở dữ liệu,/api/images/course-06.jpg,Nền tảng,1,Thực thể và khóa chính,2,06-01-02-thiet-ke-co-so-du-lieu-thuc-the-va-khoa-chinh.pdf
+Thiết kế cơ sở dữ liệu,/api/images/course-06.jpg,Nền tảng,1,Quan hệ và khóa ngoại,3,06-01-03-thiet-ke-co-so-du-lieu-quan-he-va-khoa-ngoai.pdf
+Thiết kế cơ sở dữ liệu,/api/images/course-06.jpg,Thực hành,2,Chuẩn hóa dữ liệu,1,06-02-01-thiet-ke-co-so-du-lieu-chuan-hoa-du-lieu.pdf
+Thiết kế cơ sở dữ liệu,/api/images/course-06.jpg,Thực hành,2,Ràng buộc dữ liệu,2,06-02-02-thiet-ke-co-so-du-lieu-rang-buoc-du-lieu.pdf
+Git và GitHub,/api/images/course-07.jpg,Nền tảng,1,Video giới thiệu khóa học,1,07-01-01-git-va-github-video-gioi-thieu-khoa-hoc.pdf
+Git và GitHub,/api/images/course-07.jpg,Nền tảng,1,Kho mã và vùng staging,2,07-01-02-git-va-github-kho-ma-va-vung-staging.pdf
+Git và GitHub,/api/images/course-07.jpg,Nền tảng,1,Commit và đọc lịch sử,3,07-01-03-git-va-github-commit-va-doc-lich-su.pdf
+Git và GitHub,/api/images/course-07.jpg,Thực hành,2,Nhánh và merge,1,07-02-01-git-va-github-nhanh-va-merge.pdf
+Git và GitHub,/api/images/course-07.jpg,Thực hành,2,Pull request và review,2,07-02-02-git-va-github-pull-request-va-review.pdf
+React cơ bản,/api/images/course-08.jpg,Nền tảng,1,Video giới thiệu khóa học,1,08-01-01-react-co-ban-video-gioi-thieu-khoa-hoc.pdf
+React cơ bản,/api/images/course-08.jpg,Nền tảng,1,Component và JSX,2,08-01-02-react-co-ban-component-va-jsx.pdf
+React cơ bản,/api/images/course-08.jpg,Nền tảng,1,State và sự kiện,3,08-01-03-react-co-ban-state-va-su-kien.pdf
+React cơ bản,/api/images/course-08.jpg,Thực hành,2,Danh sách và biểu mẫu,1,08-02-01-react-co-ban-danh-sach-va-bieu-mau.pdf
+React cơ bản,/api/images/course-08.jpg,Thực hành,2,Tải dữ liệu và trạng thái,2,08-02-02-react-co-ban-tai-du-lieu-va-trang-thai.pdf
+AI nhập môn,/api/images/course-09.jpg,Nền tảng,1,Video giới thiệu khóa học,1,09-01-01-ai-nhap-mon-video-gioi-thieu-khoa-hoc.pdf
+AI nhập môn,/api/images/course-09.jpg,Nền tảng,1,Đặc trưng và nhãn,2,09-01-02-ai-nhap-mon-dac-trung-va-nhan.pdf
+AI nhập môn,/api/images/course-09.jpg,Nền tảng,1,Hồi quy và phân loại,3,09-01-03-ai-nhap-mon-hoi-quy-va-phan-loai.pdf
+AI nhập môn,/api/images/course-09.jpg,Thực hành,2,Tập huấn luyện và kiểm tra,1,09-02-01-ai-nhap-mon-tap-huan-luyen-va-kiem-tra.pdf
+AI nhập môn,/api/images/course-09.jpg,Thực hành,2,Đọc ma trận nhầm lẫn,2,09-02-02-ai-nhap-mon-doc-ma-tran-nham-lan.pdf
+UI UX cơ bản,/api/images/course-10.jpg,Nền tảng,1,Video giới thiệu khóa học,1,10-01-01-ui-ux-co-ban-video-gioi-thieu-khoa-hoc.pdf
+UI UX cơ bản,/api/images/course-10.jpg,Nền tảng,1,Người dùng và mục tiêu,2,10-01-02-ui-ux-co-ban-nguoi-dung-va-muc-tieu.pdf
+UI UX cơ bản,/api/images/course-10.jpg,Nền tảng,1,Luồng tác vụ,3,10-01-03-ui-ux-co-ban-luong-tac-vu.pdf
+UI UX cơ bản,/api/images/course-10.jpg,Thực hành,2,Wireframe và phân cấp,1,10-02-01-ui-ux-co-ban-wireframe-va-phan-cap.pdf
+UI UX cơ bản,/api/images/course-10.jpg,Thực hành,2,Kiểm thử khả dụng,2,10-02-02-ui-ux-co-ban-kiem-thu-kha-dung.pdf
+Python dữ liệu,/api/images/course-11.jpg,Nền tảng,1,Video giới thiệu khóa học,1,11-01-01-python-du-lieu-video-gioi-thieu-khoa-hoc.pdf
+Python dữ liệu,/api/images/course-11.jpg,Nền tảng,1,Đọc dữ liệu CSV,2,11-01-02-python-du-lieu-doc-du-lieu-csv.pdf
+Python dữ liệu,/api/images/course-11.jpg,Nền tảng,1,Làm sạch dữ liệu thiếu,3,11-01-03-python-du-lieu-lam-sach-du-lieu-thieu.pdf
+Python dữ liệu,/api/images/course-11.jpg,Thực hành,2,Tổng hợp bằng pandas,1,11-02-01-python-du-lieu-tong-hop-bang-pandas.pdf
+Python dữ liệu,/api/images/course-11.jpg,Thực hành,2,Biểu đồ và diễn giải,2,11-02-02-python-du-lieu-bieu-do-va-dien-giai.pdf
+API REST,/api/images/course-12.jpg,Nền tảng,1,Video giới thiệu khóa học,1,12-01-01-api-rest-video-gioi-thieu-khoa-hoc.pdf
+API REST,/api/images/course-12.jpg,Nền tảng,1,Tài nguyên và URL,2,12-01-02-api-rest-tai-nguyen-va-url.pdf
+API REST,/api/images/course-12.jpg,Nền tảng,1,Phương thức và mã HTTP,3,12-01-03-api-rest-phuong-thuc-va-ma-http.pdf
+API REST,/api/images/course-12.jpg,Thực hành,2,JSON và kiểm tra đầu vào,1,12-02-01-api-rest-json-va-kiem-tra-dau-vao.pdf
+API REST,/api/images/course-12.jpg,Thực hành,2,Phân trang và kiểm thử API,2,12-02-02-api-rest-phan-trang-va-kiem-thu-api.pdf

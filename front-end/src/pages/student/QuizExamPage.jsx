@@ -85,12 +85,32 @@ export default function QuizExamPage() {
   // State màn hình kết quả sau khi nộp bài
   const [resultFilter, setResultFilter] = useState("ALL"); // ALL | INCORRECT | CORRECT | EXPLANATION
   const [openExplanations, setOpenExplanations] = useState({}); // questionId -> boolean
-  const [aiExplanations, setAiExplanations] = useState({}); // questionId -> { loading, text, citations }
+  const [aiExplanations, setAiExplanations] = useState({});
 
   const initialTimeRef = useRef(45 * 60);
   const startTimeRef = useRef(Date.now());
+  const endTimeRef = useRef(null);
+  const autoSubmittedRef = useRef(false);
+  const submittingRef = useRef(false);
+  const selectedAnswersRef = useRef(selectedAnswers);
+
+  const totalQuestionsRef = useRef(0);
+
+  selectedAnswersRef.current = selectedAnswers;
+  submittingRef.current = submitting;
+  totalQuestionsRef.current = quizData?.questions?.length || 0;
 
   const isTimed = Boolean(quizData?.isTimed);
+
+  const extractSelectionsFromFeedback = (feedback = []) => {
+    const restored = {};
+    feedback.forEach((fb) => {
+      if (fb.questionId != null && fb.selectedAnswerId != null) {
+        restored[fb.questionId] = fb.selectedAnswerId;
+      }
+    });
+    return restored;
+  };
 
   // 1. Tải đề thi từ Backend
   useEffect(() => {
@@ -103,30 +123,31 @@ export default function QuizExamPage() {
     setOpenExplanations({});
     setAiExplanations({});
     setCurrentIndex(0);
+    setShowSubmitConfirm(false);
+    setShowGuide(false);
+    autoSubmittedRef.current = false;
+    endTimeRef.current = null;
 
     getStudentQuizDetail(quizId || 1, controller.signal)
       .then((data) => {
         setQuizData(data);
         if (data?.alreadySubmitted && data?.existingResult) {
-          const restoredSelections = {};
-          (data.existingResult.feedback || []).forEach((fb) => {
-            if (fb.questionId != null && fb.selectedAnswerId != null) {
-              restoredSelections[fb.questionId] = fb.selectedAnswerId;
-            }
-          });
-          setSelectedAnswers(restoredSelections);
+          setSelectedAnswers(extractSelectionsFromFeedback(data.existingResult.feedback));
           setResultData(data.existingResult);
           setRemainingSeconds(0);
           initialTimeRef.current = 0;
+          endTimeRef.current = null;
         } else {
           startTimeRef.current = Date.now();
           if (data?.isTimed) {
-            const timeLimitSecs = (data.timeLimit || 45) * 60;
+            const timeLimitSecs = Math.max(1, Number(data.timeLimit || 45)) * 60;
             setRemainingSeconds(timeLimitSecs);
             initialTimeRef.current = timeLimitSecs;
+            endTimeRef.current = Date.now() + timeLimitSecs * 1000;
           } else {
             setRemainingSeconds(0);
             initialTimeRef.current = 0;
+            endTimeRef.current = null;
           }
         }
       })
@@ -142,24 +163,94 @@ export default function QuizExamPage() {
     return () => controller.abort();
   }, [quizId]);
 
-  // 2. Đồng hồ đếm ngược thời gian làm bài (CHỈ DÀNH CHO BÀI KIỂM TRA TÍNH GIỜ)
+  // Nộp bài (hỗ trợ cả nộp thủ công lẫn tự động nộp khi hết giờ)
+  const executeSubmit = async ({ isAuto = false } = {}) => {
+    setShowSubmitConfirm(false);
+    setShowGuide(false);
+    if (submittingRef.current) return;
+
+    submittingRef.current = true;
+    setSubmitting(true);
+
+    const timeSpent = isTimed
+      ? (isAuto
+        ? initialTimeRef.current
+        : Math.max(0, initialTimeRef.current - remainingSeconds))
+      : Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
+
+    try {
+      const response = await submitStudentQuiz(quizId || 1, {
+        timeSpentSeconds: timeSpent,
+        answers: selectedAnswersRef.current,
+      });
+      setResultData(response);
+      toast.success(
+        isAuto
+          ? "Đã hết giờ! Hệ thống đã tự động nộp bài kiểm tra của bạn."
+          : "Nộp bài kiểm tra thành công!"
+      );
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err) {
+      console.error("Lỗi nộp bài:", err);
+      if (err?.status === 409) {
+        try {
+          const savedResult = await getStudentQuizResult(quizId || 1);
+          setSelectedAnswers(extractSelectionsFromFeedback(savedResult?.feedback));
+          setResultData(savedResult);
+          toast(err?.message || "Bạn đã hoàn thành bài kiểm tra này trước đó.");
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        } catch {
+          // Rơi xuống hiển thị toast lỗi bên dưới nếu không tải lại được kết quả
+        }
+      }
+      toast.error(err?.message || "Không thể gửi kết quả nộp bài. Vui lòng thử lại!");
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
+  // 2. Đồng hồ đếm ngược thời gian thực & tự động nộp bài khi hết giờ (00:00)
   useEffect(() => {
-    if (loading || resultData || !isTimed || remainingSeconds <= 0) return;
+    if (loading || resultData || !isTimed || !endTimeRef.current) return;
+
+    const tick = () => {
+      if (!endTimeRef.current) return false;
+      const secsLeft = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
+      setRemainingSeconds(secsLeft);
+
+      if (secsLeft <= 0 && !autoSubmittedRef.current) {
+        autoSubmittedRef.current = true;
+        if (totalQuestionsRef.current > 0) {
+          toast("Đã hết thời gian làm bài! Hệ thống đang tự động nộp bài.", { icon: "⏰" });
+          executeSubmit({ isAuto: true });
+        }
+        return true;
+      }
+      return false;
+    };
+
+    if (tick()) return;
 
     const timer = setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          // Hết giờ tự động nộp bài
-          handleAutoSubmit();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      if (tick()) {
+        clearInterval(timer);
+      }
+    }, 500);
 
-    return () => clearInterval(timer);
-  }, [loading, resultData, isTimed, remainingSeconds]);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        tick();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [loading, resultData, isTimed, quizId]);
 
   const questions = useMemo(() => quizData?.questions || [], [quizData]);
   const totalQuestions = questions.length;
@@ -194,6 +285,7 @@ export default function QuizExamPage() {
 
   // Chọn phương án
   const selectOption = (questionId, answerId) => {
+    if (submitting || (isTimed && remainingSeconds <= 0)) return;
     setSelectedAnswers((prev) => ({
       ...prev,
       [questionId]: answerId,
@@ -202,7 +294,7 @@ export default function QuizExamPage() {
 
   // Xóa lựa chọn của câu hiện tại
   const clearCurrentSelection = () => {
-    if (!currentQuestion) return;
+    if (!currentQuestion || submitting || (isTimed && remainingSeconds <= 0)) return;
     setSelectedAnswers((prev) => {
       const next = { ...prev };
       delete next[currentQuestion.questionId];
@@ -217,48 +309,6 @@ export default function QuizExamPage() {
       ...prev,
       [currentQuestion.questionId]: !prev[currentQuestion.questionId],
     }));
-  };
-
-  // Nộp bài
-  const executeSubmit = async () => {
-    setShowSubmitConfirm(false);
-    if (submitting) return;
-
-    setSubmitting(true);
-    const timeSpent = isTimed
-      ? Math.max(0, initialTimeRef.current - remainingSeconds)
-      : Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
-
-    try {
-      const response = await submitStudentQuiz(quizId || 1, {
-        timeSpentSeconds: timeSpent,
-        answers: selectedAnswers,
-      });
-      setResultData(response);
-      toast.success("Nộp bài kiểm tra thành công!");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (err) {
-      console.error("Lỗi nộp bài:", err);
-      if (err?.status === 409) {
-        try {
-          const savedResult = await getStudentQuizResult(quizId || 1);
-          setResultData(savedResult);
-          toast(err?.message || "Bạn đã hoàn thành bài kiểm tra này trước đó.");
-          window.scrollTo({ top: 0, behavior: "smooth" });
-          return;
-        } catch {
-          // Rơi xuống hiển thị toast lỗi bên dưới nếu không tải lại được kết quả
-        }
-      }
-      toast.error(err?.message || "Không thể gửi kết quả nộp bài. Vui lòng thử lại!");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleAutoSubmit = () => {
-    toast.warn("Đã hết thời gian làm bài! Hệ thống tự động nộp bài.");
-    executeSubmit();
   };
 
   // Format thời gian hiển thị
@@ -360,7 +410,7 @@ export default function QuizExamPage() {
       if (willOpen && (forceRetry || !aiExplanations[qId])) {
         setAiExplanations((prev) => ({
           ...prev,
-          [qId]: { loading: true, text: "", citations: [], error: null },
+          [qId]: { loading: true, text: "", error: null },
         }));
 
         try {
@@ -389,7 +439,6 @@ export default function QuizExamPage() {
             [qId]: {
               loading: false,
               text: res?.reply || questionObj.explanation || fb.explanation,
-              citations: res?.citations || [],
               error: isAiError ? (res?.errorMessage || "Mô hình AI không thể phản hồi lúc này.") : null,
             },
           }));
@@ -407,7 +456,6 @@ export default function QuizExamPage() {
             [qId]: {
               loading: false,
               text: questionObj.explanation || fb.explanation || "",
-              citations: [],
               error: serverError,
             },
           }));
@@ -921,19 +969,6 @@ export default function QuizExamPage() {
                                 </div>
                               )}
 
-                              {aiExplanations[q.questionId]?.citations && aiExplanations[q.questionId].citations.length > 0 && (
-                                <div className="pt-2 flex flex-wrap gap-2 items-center">
-                                  <span className="text-xs font-bold text-on-surface-variant flex items-center gap-1">
-                                    <span className="material-symbols-outlined text-[14px]">description</span>
-                                    Căn cứ PDF:
-                                  </span>
-                                  {aiExplanations[q.questionId].citations.map((c, cIdx) => (
-                                    <span key={cIdx} className="px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary font-semibold text-xs shadow-2xs">
-                                      Trang {c.page} ({c.source})
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
                             </>
                           )}
                         </div>
@@ -1423,12 +1458,25 @@ export default function QuizExamPage() {
               {/* Submit CTA Button */}
               <div className="pt-3">
                 <button
-                  onClick={() => setShowSubmitConfirm(true)}
-                  className="w-full py-3.5 px-4 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-title-sm text-title-sm flex items-center justify-center gap-2 shadow-lg transition-all hover:scale-[1.01] cursor-pointer"
+                  onClick={() => {
+                    if (isTimed && remainingSeconds <= 0) {
+                      executeSubmit({ isAuto: true });
+                    } else {
+                      setShowSubmitConfirm(true);
+                    }
+                  }}
+                  disabled={submitting || totalQuestions === 0}
+                  className="w-full py-3.5 px-4 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-title-sm text-title-sm flex items-center justify-center gap-2 shadow-lg transition-all hover:scale-[1.01] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                   type="button"
                 >
                   <span className="material-symbols-outlined text-[20px]">assignment_turned_in</span>
-                  <span>Nộp bài kiểm tra</span>
+                  <span>
+                    {submitting
+                      ? "Đang nộp bài..."
+                      : isTimed && remainingSeconds <= 0
+                        ? "Hết giờ - Nộp bài ngay"
+                        : "Nộp bài kiểm tra"}
+                  </span>
                 </button>
               </div>
             </div>
@@ -1471,10 +1519,12 @@ export default function QuizExamPage() {
                   {unansweredCount} câu hỏi
                 </span>
               </div>
-              <div className="flex items-center justify-between font-label-md text-label-md">
-                <span className="text-on-surface-variant">Thời gian còn lại:</span>
-                <span className="font-bold text-on-surface font-mono">{mins} phút {secs} giây</span>
-              </div>
+              {isTimed && (
+                <div className="flex items-center justify-between font-label-md text-label-md">
+                  <span className="text-on-surface-variant">Thời gian còn lại:</span>
+                  <span className="font-bold text-on-surface font-mono">{mins} phút {secs} giây</span>
+                </div>
+              )}
             </div>
 
             <p className="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
@@ -1499,7 +1549,7 @@ export default function QuizExamPage() {
                     ? "bg-amber-600 hover:bg-amber-700 text-white"
                     : "bg-blue-600 hover:bg-blue-700 text-white"
                 } font-bold text-sm shadow-md transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50`}
-                onClick={executeSubmit}
+                onClick={() => executeSubmit({ isAuto: false })}
                 type="button"
                 disabled={submitting}
               >

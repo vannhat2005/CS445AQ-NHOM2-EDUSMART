@@ -33,7 +33,7 @@ public class Prompts {
             2. NỘI DUNG VÀ CẤU TRÚC PHÂN TÍCH:
                - **Đáp án đúng và Lý do cốt lõi**: Nêu rõ đáp án đúng và phân tích cặn kẽ vì sao đúng, căn cứ vào định nghĩa, lý thuyết được trình bày trong bài giảng PDF.
                - **Phân tích các phương án còn lại**: Chỉ ra ngắn gọn vì sao các phương án khác chưa chính xác hoặc là bẫy học sinh hay nhầm lẫn.
-               - **Căn cứ tài liệu bài giảng**: Trích dẫn ngắn gọn ý cốt lõi từ file PDF bài học làm minh chứng.
+               - Lồng ghép kiến thức từ tài liệu vào phần giải thích. Không tạo mục căn cứ riêng hoặc liệt kê tên file và số trang.
             3. KẾT HỢP DỮ LIỆU BÀI HỌC VÀ LỜI GIẢI THÍCH TRONG HỆ THỐNG:
                - Vận dụng triệt để trích đoạn PDF bài giảng của giáo viên được cung cấp bên dưới để làm căn cứ.
                - Nếu trong hệ thống đã có lời giải thích gốc từ giáo viên, hãy làm rõ và phát triển có chiều sâu sư phạm dựa trên lời giải thích đó.
