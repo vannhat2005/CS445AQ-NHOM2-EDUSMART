@@ -370,7 +370,6 @@ public class EduAgent {
 
         // 3. Danh sách model Gemini dự phòng theo thứ tự tốc độ và độ ổn định
         List<String> fallbackModels = List.of(
-                "gemini-3-flash-preview",
                 "gemini-3.5-flash-lite",
                 "gemini-flash-lite-latest",
                 "gemini-3.6-flash",
@@ -427,7 +426,7 @@ public class EduAgent {
                         .uri(URI.create(url))
                         .header("Content-Type", "application/json")
                         .header("x-goog-api-key", apiKey)
-                        .timeout(Duration.ofSeconds(15))
+                        .timeout(Duration.ofSeconds(30))
                         .POST(HttpRequest.BodyPublishers.ofString(jsonBody, StandardCharsets.UTF_8))
                         .build();
 

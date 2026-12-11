@@ -531,12 +531,8 @@ const DraftManagement = () => {
               </div>
               <h3 className="text-lg font-semibold text-slate-800">Không tìm thấy bài trắc nghiệm bản nháp</h3>
               <p className="text-sm text-slate-500 max-w-md mt-2 mb-5 leading-relaxed">
-                Bạn hiện chưa có bài trắc nghiệm nào trong danh sách này hoặc kết quả tìm kiếm không phù hợp với tiêu chí lọc.
+                Bạn hiện chưa có bài trắc nghiệm nào trong danh sách bản nháp.
               </p>
-              <button onClick={handleResetFilters}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#dce9ff] text-[#00288e] text-sm font-semibold hover:bg-[#00288e] hover:text-white transition-colors">
-                <RotateCcw size={17} /> Đặt lại bộ lọc
-              </button>
             </div>
           )}
         </div>
