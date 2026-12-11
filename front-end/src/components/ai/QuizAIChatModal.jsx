@@ -113,7 +113,6 @@ export default function QuizAIChatModal({
       const initialReply = {
         role: "assistant",
         content: response?.reply || "Đã phân tích câu hỏi dựa trên tài liệu bài học.",
-        citations: response?.citations || [],
         isError: isAiError,
         errorMessage: response?.errorMessage || null,
         retryAction: isAiError ? () => fetchInitialAnalysis() : null,
@@ -131,7 +130,6 @@ export default function QuizAIChatModal({
         {
           role: "assistant",
           content: serverError,
-          citations: [],
           isError: true,
           errorMessage: serverError,
           retryAction: () => fetchInitialAnalysis(),
@@ -185,7 +183,6 @@ export default function QuizAIChatModal({
       const aiMsg = {
         role: "assistant",
         content: response?.reply || "Không tìm thấy thông tin bổ sung cho thắc mắc này.",
-        citations: response?.citations || [],
         isError: isAiError,
         errorMessage: response?.errorMessage || null,
         retryAction: isAiError ? () => handleSendMessage(text) : null,
@@ -204,7 +201,6 @@ export default function QuizAIChatModal({
         {
           role: "assistant",
           content: serverError,
-          citations: [],
           isError: true,
           errorMessage: serverError,
           retryAction: () => handleSendMessage(text),
@@ -297,23 +293,6 @@ export default function QuizAIChatModal({
                         </div>
                       )}
 
-                      {m.citations && m.citations.length > 0 && (
-                        <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap gap-1.5 items-center">
-                          <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
-                            <span className="material-symbols-outlined text-[13px]">description</span>
-                            Căn cứ PDF:
-                          </span>
-                          {m.citations.map((c, cIdx) => (
-                            <span
-                              key={cIdx}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-medium text-[11px] border border-indigo-100"
-                              title={`Tài liệu: ${c.source} - Trang ${c.page}`}
-                            >
-                              <span>Trang {c.page}</span>
-                            </span>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>

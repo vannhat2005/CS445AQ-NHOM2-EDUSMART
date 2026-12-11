@@ -266,102 +266,50 @@ export default function LessonLearningPage() {
                 <p className="text-slate-500">Bài học chưa có tài liệu PDF.</p>
               )}
             </div>}
-            {tab === "quiz" && (() => {
-              const activeChapterQuiz = lesson?.chapterQuiz || activeChapter?.chapterQuiz;
-              return (
-                <div className="space-y-4">
-                  {quizzes.length > 0 && (
-                    <div className="space-y-3">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Trắc nghiệm bài học</h3>
-                      {quizzes.map((q) => {
-                        const isDone = Boolean(q.attempted);
-                        return (
-                          <div key={q.quizId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 hover:border-blue-300 transition-all bg-white shadow-2xs">
-                            <div>
-                              <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                                <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">Trắc nghiệm</span>
-                                {isDone && (
-                                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                                    q.passed
-                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                      : "bg-slate-100 text-slate-700 border-slate-200"
-                                  }`}>
-                                    Đã hoàn thành{q.score != null ? ` • ${Number(q.score).toFixed(1)}đ` : ""}
-                                  </span>
-                                )}
-                              </div>
-                              <h3 className="font-bold text-slate-900">{q.title}</h3>
-                            </div>
-                            <button
-                              onClick={() => navigate(`/student/courses/${courseId}/lessons/${lessonId}/quiz/${q.quizId}`)}
-                              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-bold text-sm shadow-sm hover:shadow transition-all cursor-pointer ${
-                                isDone
-                                  ? "bg-slate-800 hover:bg-slate-900 text-white"
-                                  : "bg-blue-600 hover:bg-blue-700 text-white"
-                              }`}
-                            >
-                              <span className="material-symbols-outlined text-[18px]">{isDone ? "visibility" : "play_arrow"}</span>
-                              <span>{isDone ? "Xem kết quả" : "Bắt đầu làm"}</span>
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Hiển thị bài kiểm tra cuối chương */}
-                  {activeChapterQuiz && (() => {
-                    const isChapterQuizDone = Boolean(activeChapterQuiz.attempted);
-                    return (
-                      <div className="rounded-xl border border-amber-300 bg-gradient-to-r from-amber-50/80 to-white p-4 shadow-2xs">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
+            {tab === "quiz" && (
+              <div className="space-y-4">
+                {quizzes.length > 0 ? (
+                  <div className="space-y-3">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Trắc nghiệm bài học</h3>
+                    {quizzes.map((q) => {
+                      const isDone = Boolean(q.attempted);
+                      return (
+                        <div key={q.quizId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 hover:border-blue-300 transition-all bg-white shadow-2xs">
                           <div>
                             <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300/80">
-                                <span className="material-symbols-outlined text-[14px]">assignment</span>
-                                Kiểm tra cuối chương
-                              </span>
-                              {isChapterQuizDone && (
+                              <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200/60">Trắc nghiệm</span>
+                              {isDone && (
                                 <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
-                                  activeChapterQuiz.passed
+                                  q.passed
                                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                     : "bg-slate-100 text-slate-700 border-slate-200"
                                 }`}>
-                                  Đã hoàn thành{activeChapterQuiz.score != null ? ` • ${Number(activeChapterQuiz.score).toFixed(1)}đ` : ""}
+                                  Đã hoàn thành{q.score != null ? ` • ${Number(q.score).toFixed(1)}đ` : ""}
                                 </span>
                               )}
                             </div>
-                            <h3 className="font-bold text-slate-900 text-base">
-                              {activeChapterQuiz.title || "Bài kiểm tra cuối chương"}
-                            </h3>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                              {isChapterQuizDone
-                                ? "Bạn đã hoàn thành bài kiểm tra này (mỗi bài chỉ được làm 1 lần)."
-                                : "Hoàn thành bài kiểm tra để đánh giá mức độ tiếp thu kiến thức của chương (tối đa 1 lần làm)."}
-                            </p>
+                            <h3 className="font-bold text-slate-900">{q.title}</h3>
                           </div>
                           <button
-                            onClick={() => navigate(`/student/courses/${courseId}/quiz/${activeChapterQuiz.quizId}`)}
-                            className={`inline-flex items-center gap-1.5 px-4.5 py-2.5 rounded-xl font-bold text-sm shadow-sm hover:shadow transition-all cursor-pointer ${
-                              isChapterQuizDone
+                            onClick={() => navigate(`/student/courses/${courseId}/lessons/${lessonId}/quiz/${q.quizId}`)}
+                            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-bold text-sm shadow-sm hover:shadow transition-all cursor-pointer ${
+                              isDone
                                 ? "bg-slate-800 hover:bg-slate-900 text-white"
-                                : "bg-amber-600 hover:bg-amber-700 text-white"
+                                : "bg-blue-600 hover:bg-blue-700 text-white"
                             }`}
                           >
-                            <span className="material-symbols-outlined text-[18px]">{isChapterQuizDone ? "visibility" : "quiz"}</span>
-                            <span>{isChapterQuizDone ? "Xem kết quả" : "Làm bài kiểm tra"}</span>
+                            <span className="material-symbols-outlined text-[18px]">{isDone ? "visibility" : "play_arrow"}</span>
+                            <span>{isDone ? "Xem kết quả" : "Bắt đầu làm"}</span>
                           </button>
                         </div>
-                      </div>
-                    );
-                  })()}
-
-                  {!quizzes.length && !activeChapterQuiz && (
-                    <p className="text-slate-500">Bài học và chương này chưa có bài tập.</p>
-                  )}
-                </div>
-              );
-            })()}
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-slate-500">Bài học này chưa có bài tập.</p>
+                )}
+              </div>
+            )}
             {tab === "notes" && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Chức năng lưu ghi chú cần bổ sung API Backend. Hiện chưa hỗ trợ lưu ghi chú vào Database.</p>}
           </div>
         </section>

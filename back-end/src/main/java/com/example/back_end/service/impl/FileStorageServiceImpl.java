@@ -123,13 +123,11 @@ public class FileStorageServiceImpl implements FileStorageService {
             return null;
         }
 
-        // Tìm trong uploads/videos, back-end/uploads/videos, và fallback uploads/lesson-contents
+        // Tìm video theo thư mục cấu hình và vị trí mặc định của dự án.
         List<Path> candidateFolders = List.of(
                 resolveFolder(videosDir),
                 Paths.get("uploads/videos").toAbsolutePath().normalize(),
-                Paths.get("back-end/uploads/videos").toAbsolutePath().normalize(),
-                Paths.get("uploads/lesson-contents").toAbsolutePath().normalize(),
-                Paths.get("back-end/uploads/lesson-contents").toAbsolutePath().normalize()
+                Paths.get("back-end/uploads/videos").toAbsolutePath().normalize()
         );
 
         for (Path folder : candidateFolders) {
@@ -155,10 +153,7 @@ public class FileStorageServiceImpl implements FileStorageService {
         List<Path> candidateFolders = List.of(
                 resolveFolder("uploads/pdfs"),
                 Paths.get("uploads/pdfs").toAbsolutePath().normalize(),
-                Paths.get("back-end/uploads/pdfs").toAbsolutePath().normalize(),
-                resolveFolder("uploads/lesson-contents"),
-                Paths.get("uploads/lesson-contents").toAbsolutePath().normalize(),
-                Paths.get("back-end/uploads/lesson-contents").toAbsolutePath().normalize()
+                Paths.get("back-end/uploads/pdfs").toAbsolutePath().normalize()
         );
 
         for (Path folder : candidateFolders) {

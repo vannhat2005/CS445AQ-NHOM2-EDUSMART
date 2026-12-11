@@ -18,6 +18,7 @@ import java.util.List;
 public class LessonPdfConsumer {
 
     private final AIProperties aiProperties;
+    private final LessonPdfProducer lessonPdfProducer;
     private final PdfLoader pdfLoader;
     private final VectorDb vectorDb;
     private final ObjectMapper objectMapper;
@@ -35,17 +36,10 @@ public class LessonPdfConsumer {
                 return;
             }
 
-            File pdfFile = new File(aiProperties.getRag().getUploadDir(), event.getFileName());
-            if (!pdfFile.exists()) {
-                // Thử tìm trong thư mục uploads/pdfs
-                File alt = new File("uploads/pdfs", event.getFileName());
-                if (alt.exists()) {
-                    pdfFile = alt;
-                } else {
-                    log.warn("[Kafka Consumer] Không tìm thấy file PDF tại '{}' hoặc 'uploads/pdfs/{}'",
-                            pdfFile.getAbsolutePath(), event.getFileName());
-                    return;
-                }
+            File pdfFile = lessonPdfProducer.findPdfFile(event.getFileName());
+            if (pdfFile == null) {
+                log.warn("[Kafka Consumer] Không tìm thấy file PDF '{}'", event.getFileName());
+                return;
             }
 
             log.info("[Kafka Consumer] Bắt đầu băm nhỏ và sinh vector embedding cho file '{}' (Bài học: {}, Khóa học: {})...",
